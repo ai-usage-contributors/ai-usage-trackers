@@ -1,7 +1,21 @@
 NATIVE UI ACCEPTANCE PLAN
-CURRENT CANDIDATE: 1.3.0. Replay the existing scenarios on IDEA 2026.3,
-including a fresh install and an upgrade from 1.2.0. See native-ui-testing.txt
+CURRENT CANDIDATE: 1.3.1. Replay the existing scenarios on IDEA 2026.3,
+including a fresh install and an upgrade from 1.3.0. See native-ui-testing.txt
 for the candidate record.
+
+N16 - Five-hour reset format: with synthetic weekly and five-hour quota readings,
+show both resets. Expect 4h 59m, 1h 0m and 0h 0m for the five-hour reset at
+299 minutes 59 seconds, one hour and 59 seconds remaining. Expect the weekly
+reset to retain days, hours and minutes. Refresh to sample each duration; at
+the reset boundary expect unavailable. Check fixed and ribbon placements.
+Owner confirmed all four N16 checks on 2026-12-01: USER-PASS. See the acceptance
+record for the four observations and evidence limits. Agent native execution
+was not run; any future agent execution requires explicit authorization.
+
+Owner update (2026-12-01): N15, N12 and N13 are USER-PASS by explicit owner
+confirmation. Keep the scenarios below as the replay plan; see the acceptance
+record for evidence limits. N09, N14 and independent A01 checks await later
+agent testing with an unlocked workstation. No execution started in this update.
 
 N15 - Wording and release notes: trigger ribbon widening, a stale quota
 reading, and a Log Integrity finding from a synthetic log. Verify the popup,

@@ -1,5 +1,53 @@
 NATIVE UI TESTING RECORD - GIVEN / WHEN / THEN
-Maintained: 2026-11-26 | Current candidate: 1.3.0
+Maintained: 2026-12-01 | Current candidate: 1.3.1
+
+CURRENT OWNER TESTING UPDATE — N15, N12 AND N13 (2026-12-01)
+
+Owner explicitly reports N15, N12 and N13 passed user testing: USER-PASS.
+N15: revised wording, warnings, Log Integrity acknowledgements and release notes.
+N12: five-hour quota shares, metric layout and coloring.
+N13: provider reset-aligned five-hour trackers.
+Evidence: owner's confirmation in this session. This records functional owner
+acceptance, not an independently observed execution of every controlled variant.
+Exact installed artifact/version, IDE build, OS/display/input environment and
+fixture identities were not supplied. Earlier NOT RUN candidate records below
+remain historical and do not negate this newer owner report.
+N09, N14 and independent A01 screen-reader checks remain pending. The owner
+plans agent computer-use testing later when an unlocked workstation is available;
+no native execution was started here. Historical N10/N11 functional USER-PASS
+and their unexecuted controlled variants remain as previously recorded.
+
+1.3.1 CANDIDATE — FIVE-HOUR RESET FORMAT (N16)
+
+Given synthetic weekly and five-hour quota observations on IDEA 2026.3,
+when both reset countdowns are displayed and refreshed at the N16 boundaries,
+then the five-hour reset shows hours and minutes and the weekly reset retains
+days, hours and minutes. At reset, the expired reading is unavailable.
+Owner confirmation recorded 2026-12-01: USER-PASS for all four N16 checks.
+Evidence: the owner explicitly confirmed all four checks listed in this session:
+1. Five-hour reset displays 4h 59m, 1h 0m and 0h 0m at the stated boundaries.
+2. Weekly reset retains days, hours and minutes.
+3. Fixed and ribbon placements show the correct format.
+4. Refresh updates the countdown; reaching reset shows unavailable.
+These are owner-reported observations, separate from automated results and
+agent-observed native execution (NOT RUN). The exact installed artifact hash,
+IDE build, OS, display/input environment and fixture identity were not supplied
+with the confirmation; the candidate identity below is build evidence, not an
+independently verified installed-artifact identity. The Given/When/Then setup
+above remains the planned test context. Other release scenarios retain their
+existing statuses; previous release passes do not transfer.
+Source: 26bfdc17462c026ec2028f65f05d178f535427b7 plus the local 1.3.1 changes.
+QuotaPresentation.kt SHA256:
+529206844B9C4276D4A579F5688D8891442C276D90DCB5A91A377A2976259692
+QuotaPresentationTest.kt SHA256:
+9090C7892D2792566D6B0CA0AB3F137565CAC9A7CBE06FB639A6CB9612F36622
+Unsigned ai-usage-trackers-1.3.1.zip SHA256:
+9AA442C1D0BFE8263B8C0CA2AAF3772B5100BD65D939EDB910DB0E6748CA9AD3
+Automated: 284 Gradle tests passed, zero failures/errors; buildPlugin passed.
+IntelliJ inspections and SonarQube analysis of changed Kotlin, build and plugin
+XML files returned no findings. verifyPluginConfiguration passed; Plugin Verifier
+1.411 reported Compatible with IDEA 2026.3 (IU-263.7307.200).
+Automated validation is recorded separately from native acceptance.
 
 1.3.0 CANDIDATE — REWORDED PLUGIN TEXT AND RELEASE NOTES
 
