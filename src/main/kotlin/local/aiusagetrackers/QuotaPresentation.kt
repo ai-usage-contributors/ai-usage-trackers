@@ -159,7 +159,8 @@ data class QuotaSelection(
         val reset = reading?.usage?.resetsAt ?: return null
         val at = refreshedAt ?: return null
         val minutes = Duration.between(at, Instant.ofEpochSecond(reset)).toMinutes()
-        return "${minutes / 1440}d ${minutes / 60 % 24}h ${minutes % 60}m"
+        return if (windowMinutes == 300) "${minutes / 60}h ${minutes % 60}m"
+        else "${minutes / 1440}d ${minutes / 60 % 24}h ${minutes % 60}m"
     }
 
     fun warning(reset: Boolean): String? = when {

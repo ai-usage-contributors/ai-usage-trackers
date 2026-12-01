@@ -1,6 +1,6 @@
 # AI Usage Trackers — technical reference
 
-This describes implementation version **1.3.0**.
+This describes implementation version **1.3.1**.
 Source links identify the implementation; external links explain terminology and
 provider contracts. Historical release notes describe earlier behavior, not
 additional current features.
@@ -159,7 +159,7 @@ The plugin logo uses the supplied Lucide-based chart drawing, packaged as
 padding. Explicit blue strokes (`#3574F0` light, `#6EC5FF` dark) avoid relying on
 inherited CSS colors. The ISC notice is bundled in `licenses/lucide-ISC.txt`.
 See [JetBrains logo requirements](https://plugins.jetbrains.com/docs/intellij/plugin-icon-file.html).
-The current plugin version is **1.3.0**.
+The current plugin version is **1.3.1**.
 
 The package includes third-party notices and capture resources, excluding helper
 tests and Python cache files. Windows is the initial validation environment;
@@ -457,6 +457,8 @@ percentages and reset durations expire until a usable new report arrives.
 **Refresh Now** rereads files, not a provider endpoint. The reset countdown is
 sampled against stored scan metadata and remains fixed between collections;
 evaluation ticks can expire it without inventing a fresh zero-percent balance.
+The five-hour reset uses hours and minutes (for example `4h 59m`); the weekly
+reset retains days, hours, and minutes (for example `3d 13h 2m`).
 The current scan-start timestamp discrepancy is recorded in section 12.1.
 
 Provider-reset trackers use the selected account's quota observation with the
@@ -782,9 +784,17 @@ parser, identity, source-import, and conflicting-history findings. Classificatio
 comes from data provenance rather than matching warning text. Log integrity
 findings do not directly populate the shared operational-warning indicator.
 
-**Update View** recaptures all three pages together; **Copy Page** copies only the
-selected page. Background collection does not replace the open reading. A
-completed collection timestamp records a finished scan even with findings;
+The widget recalculates its warnings from the latest readings. A warning clears
+automatically when the condition that produced it no longer applies. For example,
+the import-in-progress warning clears when the import ends. The widget shows the
+normal info icon when there are no unacknowledged operational warnings or pending
+ribbon resize notices.
+
+**Usage Info** keeps the reading it captured when opened. Select **Update View**
+or reopen it to recapture all three pages, including the current warnings.
+**Copy Page** copies only the selected page.
+
+A completed collection timestamp records a finished scan even with findings;
 warning-free collection additionally requires no current or retained source/session
 issues. Cancellation does not record a completed scan.
 
@@ -869,6 +879,26 @@ exact installed-artifact identity and individual subvariants were not independen
   by synthetic headless tests alone.
 
 ### 12.2 Development checks and evidence
+
+The final signed **1.3.1** candidate removes the weekly-format sentence from
+its release note. It passed 284 tests, packaging/configuration verification,
+IDEA 2026.3 compatibility verification, and ZIP signature verification with the
+existing release certificate. All three payload entries match the unsigned
+archive; the packaged notes were checked. No publication or native execution
+was performed for this rebuild. The testing record identifies its hashes.
+
+The initial unsigned **1.3.1** candidate passed **284 Gradle tests**, packaging,
+configuration verification, and Plugin Verifier 1.411 on IDEA **2026.3**
+(build **263.7307.200**). IntelliJ and SonarQube reported no findings in the
+changed Kotlin, build and plugin XML files. The owner confirmed all four N16
+native checks on 2026-12-01 (USER-PASS): five-hour formatting, unchanged weekly
+formatting, fixed/ribbon placement, and refresh/expiry behavior. The
+[testing record](docs/native-ui-testing.txt) identifies the candidate artifact,
+owner-reported evidence and its limits. On 2026-12-01 the owner also confirmed
+N15 (wording/release notes), N12 (five-hour metrics) and N13 (reset-aligned
+five-hour trackers) as USER-PASS. N09, N14 and independent A01 checks remain
+pending; historical N10/N11 functional acceptance and controlled-test limits
+remain recorded separately.
 
 The signed **1.3.0** candidate passed **283 Gradle tests**, packaging,
 configuration verification, and Plugin Verifier 1.411 on IDEA **2026.3**
@@ -1026,6 +1056,7 @@ is recorded in `agent-logs/display-label-final-validation.log`.
 
 | Plugin version | Principal change |
 | --- | --- |
+| 1.3.1 | Omit days from the five-hour reset countdown; preserve the weekly reset format. |
 | 1.3.0 | Clearer wording for warnings, Log Integrity findings, tooltips, and settings. Marketplace What's New links to this complete history. |
 | 1.2.0 | Provider reset-aligned five-hour trackers, five-hour quota shares and estimates, metric ordering and prefixes, independent tracker share coloring, reset-paced standalone colors, duration sorting, portable v13–v15 settings transfer in Advanced, and user-initiated consent review in place of the startup dialog. |
 | 1.1.0 | Opt-in daily usage rollover at the selected weekly quota reset, with portable configuration support. |

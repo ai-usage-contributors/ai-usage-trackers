@@ -161,6 +161,23 @@ class QuotaPresentationTest {
     }
 
     @Test
+    fun fiveHourResetOmitsDaysAndPreservesMinuteBoundaries() {
+        val options = AnalyticsDisplayOptions(showReset = true, showFiveHourReset = true)
+        listOf(17_999L to "4h 59m", 3_600L to "1h 0m", 3_599L to "0h 59m", 59L to "0h 0m").forEach { (seconds, expected) ->
+            val weekly = reading("one", 13.0)
+            val fiveHour = weekly.copy(usage = weekly.usage.copy(
+                windowMinutes = 300, resetsAt = refreshed.plusSeconds(seconds).epochSecond
+            ))
+            val data = snapshot(weekly, fiveHour)
+            val resets = WidgetText.values(data, options = options).filter { it.id.startsWith("reset:") }
+            assertEquals("3d 13h 2m", resets.first { it.id == "reset:10080" }.text)
+            assertEquals(expected, resets.first { it.id == "reset:300" }.text)
+            val expired = data.copy(evaluatedAt = refreshed.plusSeconds(seconds))
+            assertEquals("unavailable", WidgetText.values(expired, options = options).first { it.id == "reset:300" }.text)
+        }
+    }
+
+    @Test
     fun missingPartialAndStaleReadingsHaveIndependentWarningsWithoutInventedValues() {
         val noReset = QuotaPresentation.select(snapshot(reading("one", 0.0, reset = null)))
         assertEquals("0%", noReset.percentage(QuotaPercentMode.USED))

@@ -138,7 +138,8 @@ share its own duration-based color on trackers with **Color by quota goal**
 enabled. The Appearance option is on by default. Metric dividers use the neutral color.
 
 In **Quota**, choose the account quota limits and which percentages and reset
-times to show. Choose used or remaining separately for the five-hour quota.
+times to show. The five-hour reset shows hours and minutes; the weekly reset
+shows days, hours, and minutes. Choose used or remaining separately for the five-hour quota.
 Enable **Five-hour budget** to show estimated tokens beside that percentage.
 The standalone five-hour quota starts with a 20% usage goal in the first reset
 hour and adds 20 percentage points for each following hour.
@@ -150,7 +151,10 @@ Click the info or warning button beside the widget to open **Usage Info**.
 Its **Usage**, **Warnings**, and **Log Integrity** pages show token totals,
 tracker periods, and issues to review.
 
-- **Update View** updates the open details with the latest collected readings.
+Warnings clear automatically when the plugin detects that the issue has gone away.
+The widget returns to its normal info icon when no outstanding warnings remain.
+
+- **Update View** refreshes the open details and removes warnings that have cleared.
 - **Copy Page** copies the selected page.
 - **Acknowledge Page** marks that page's outstanding issues as reviewed.
 - **Refresh Now**, in the widget menu, requests a new collection.
