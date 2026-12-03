@@ -36,6 +36,7 @@ data class TrackerConfiguration(
     }
 
     fun duplicateNames(existing: List<TrackerDefinition>): List<String> = (existing + trackers)
+        .filter { it.name.isNotBlank() }
         .groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys.sorted()
 }
 
@@ -44,6 +45,7 @@ object TrackerConfigurationJson {
     const val MAX_BYTES = 1_048_576
     private const val DAILY_RESET_FIELD = "resetDailyAtWeeklyReset"
     private const val FIVE_HOUR_COLORS_FIELD = "separateFiveHourColors"
+    private val layoutFields = setOf("showTokenCount", "trackerLayoutOrder", "trackerLayoutSeparators")
     private val metricFields = setOf("showFiveHourPercentUsed", "metricOrder", "tokenPrefix", "weeklyPrefix", "fiveHourPrefix")
     private val stringFields = setOf("name", "zoneId", "startTime", "endTime", "anchor", "fixedStart", "fixedEnd")
     private val booleanFields = setOf("includeCurrent", "visible", "showPeriodStart")
@@ -64,6 +66,8 @@ object TrackerConfigurationJson {
     fun encode(configuration: TrackerConfiguration): String {
         require(configuration.trackers.size <= 32) { "At most 32 trackers can be exported" }
         val version = when {
+            configuration.display?.advancedTrackerLayout == true || configuration.trackers.any(TrackerDefinition::usesComposedLayout) -> 17
+            configuration.trackers.any { it.name.isBlank() } -> 16
             configuration.trackers.any { it.mode == PeriodMode.PROVIDER_FIVE_HOUR } -> 15
             configuration.display?.separateFiveHourColors == false -> 14
             configuration.trackers.any(::hasCustomMetrics) -> 13
@@ -84,7 +88,8 @@ object TrackerConfigurationJson {
                 add("display", JsonObject().apply {
                     addProperty("datePattern", it.datePattern); addProperty("clockFormat", key(it.clockFormat))
                     addProperty("widgetFontSize", it.widgetFontSize)
-                    addProperty("allTokenPercentUsed", it.allTokenPercentUsed)
+                    if (version < 17 && it.allTokenPercentUsed) addProperty("allTokenPercentUsed", true)
+                    if (it.advancedTrackerLayout) addProperty("advancedTrackerLayout", true)
                     addProperty("weeklyPacing", it.weeklyPacing)
                     addProperty("palette", it.palette)
                     addProperty("aboveQuotaMultiplier", it.aboveQuotaMultiplier)
@@ -171,6 +176,11 @@ object TrackerConfigurationJson {
             addProperty("colorByQuotaGoal", t.colorByQuotaGoal)
             addProperty("hideLabel", t.hideLabel)
             addProperty("ribbonPlacement", key(t.ribbonPlacement))
+            if (t.usesComposedLayout()) {
+                addProperty("showTokenCount", t.showTokenCount)
+                addProperty("trackerLayoutOrder", t.trackerLayoutOrder)
+                addProperty("trackerLayoutSeparators", t.trackerLayoutSeparators)
+            }
             if (hasCustomMetrics(t)) {
                 addProperty("showFiveHourPercentUsed", t.showFiveHourPercentUsed)
                 addProperty("metricOrder", key(t.metricOrder))
@@ -248,13 +258,17 @@ object TrackerConfigurationJson {
             addAll(listOf("style", "showPercentUsed", "colorByQuotaGoal", "hideLabel", "ribbonPlacement", "account", "quotaPool"))
             if (version >= 12) add(DAILY_RESET_FIELD)
             if (version >= 13) addAll(metricFields)
+            if (version >= 17) addAll(layoutFields)
         }
         return array.asJsonArray.mapIndexed { index, value ->
             try {
                 val obj = value.objectValue()
                 obj.only(allowedFields)
                 TrackerDefinition(
-                    name = obj.string("name"),
+                    name = obj.string("name").let {
+                        require(version >= 16 || it.isNotBlank()) { "Blank tracker names require configuration version 16" }
+                        it.ifBlank { "" }
+                    },
                     quotaPoolId = obj.string("quotaPool", ""),
                     resetDailyAtWeeklyReset = obj.boolean(DAILY_RESET_FIELD, false),
                     accountId = decodeAccount(obj, bindings),
@@ -284,6 +298,9 @@ object TrackerConfigurationJson {
                     tokenPrefix = obj.string("tokenPrefix", ""),
                     weeklyPrefix = obj.string("weeklyPrefix", ""),
                     fiveHourPrefix = obj.string("fiveHourPrefix", ""),
+                    showTokenCount = obj.boolean("showTokenCount", true),
+                    trackerLayoutOrder = obj.string("trackerLayoutOrder", ""),
+                    trackerLayoutSeparators = obj.string("trackerLayoutSeparators", ""),
                     colorByQuotaGoal = obj.boolean("colorByQuotaGoal", false),
                     hideLabel = obj.boolean("hideLabel", false),
                     ribbonPlacement = obj.enumValue("ribbonPlacement", RibbonPlacement.AUTOMATIC),
@@ -334,6 +351,7 @@ object TrackerConfigurationJson {
                 it.boolean("ribbonAutoExpand", false),
                 it.boolean("coloringEnabled", true),
                 it.boolean(FIVE_HOUR_COLORS_FIELD, true),
+                it.boolean("advancedTrackerLayout", false),
             ).also { display ->
                 display.validate()
             }
@@ -342,7 +360,8 @@ object TrackerConfigurationJson {
 
     private fun displayFields(version: Int): Set<String> = buildSet {
         addAll(setOf("datePattern", "clockFormat"))
-        addAll(setOf("widgetFontSize", "allTokenPercentUsed"))
+        add("widgetFontSize")
+        if (version < 17) add("allTokenPercentUsed") else add("advancedTrackerLayout")
         addAll(setOf("weeklyPacing", "palette"))
         add("ribbonScrollMode")
         add("ribbonAutoExpand")
@@ -365,7 +384,7 @@ object TrackerConfigurationJson {
         root.only(setOf("format", "version", "trackers", "display", "bindings", "general"))
         require(root.string("format") == "codex-usage-trackers") { "Not an AI Usage Trackers configuration" }
         val version = root.integer("version")
-        require(version in 11..15) { "Unsupported configuration version" }
+        require(version in 11..17) { "Unsupported configuration version" }
         val bindings = decodeBindings(root)
         val general = decodeGeneral(root)
         val trackers = decodeTrackers(trackerArray(root), bindings, version)

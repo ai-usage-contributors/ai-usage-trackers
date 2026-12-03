@@ -22,10 +22,10 @@
         · <a href="https://github.com/ai-usage-contributors/ai-usage-trackers/blob/master/PRIVACY.md">Privacy Policy</a></p>
     ]]></description>
     <change-notes><![CDATA[
-        <p><strong>1.3.1</strong></p>
-        <p>Five-hour reset countdowns show hours and minutes, without days.</p>
-        <p><strong>1.3.0</strong></p>
-        <p>Clearer wording in warnings, Log Integrity reports, tooltips, and settings.</p>
+        <p><strong>1.4.0</strong></p>
+        <p>Choose each tracker’s status-bar components and drag their collected values into display order. Leave Label text empty to disable the label. Advanced tracker layouts support custom separators. One checkbox selects weekly usage percentages in bulk.</p>
+        <p>Enable <strong>Reset current trackers with allowance</strong> in General to restart current tracker totals at a supported weekly or five-hour reset.</p>
+        <p>Colored status-bar values stay on one line on displays with different scaling.</p>
         <p><a href="https://github.com/ai-usage-contributors/ai-usage-trackers/blob/master/TECHNICAL.md#13-development-history">Full development history</a></p>
     ]]></change-notes>
     <depends>com.intellij.modules.platform</depends>

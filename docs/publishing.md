@@ -78,9 +78,8 @@ Before submission:
   as passes for the release candidate. See TECHNICAL.md for coverage limitations.
 - Review dependency licensing, preserve third-party notices and include the selected
   project license in the distributed code/package.
-- Manually upload the signed ZIP produced by signPlugin from build/distributions after
-  verifyPluginSignature succeeds. No publishing
-  workflow or credentials are configured here.
+- After verifying the signature, manually upload the signed ZIP from
+  `build/distributions`. Publishing remains a manual step.
 
 New plugins and updates undergo JetBrains review. Passing checks does not guarantee
 approval. Consult the [approval guidelines](https://plugins.jetbrains.com/docs/marketplace/jetbrains-marketplace-approval-guidelines.html)
@@ -111,9 +110,10 @@ The replacement uses the password from the Windows Generic Credential whose
 target is `Codex:Plugin signing`. Keep this keystore and credential for future
 signing. The certificate is self-signed; this is not Marketplace approval.
 
-The signed output is `build/distributions/ai-usage-trackers-1.0.1-signed.zip`;
-`buildPlugin` continues producing the unsigned ZIP. Signing-tool setup alone does
-not establish a signed or verified release; sign and verify each release artifact.
+The 1.4.0 signed candidate is
+`build/distributions/ai-usage-trackers-1.4.0-signed.zip`. Its signature and
+payload comparison are recorded in the [versioned testing record](native-ui-testing.txt).
+`buildPlugin` produces the unsigned ZIP. Sign and verify each release artifact.
 
 Keep signing keys and passwords outside Git. Future automated publishing requires a
 Marketplace token, protected secrets and explicit release authorization. Ordinary

@@ -70,7 +70,8 @@ class UsageService(private val scope: CoroutineScope) {
                                     else Discovery(p.paths().toSet(), emptySet()), now, completionTime = completedAt, checkCancelled = cancelled
                                 )
                                 else ProviderUsageCollector(database).collect(p, now, cancelled, completedAt)
-                            }, releaseDriverOnClose = false, allowed = { consent.accepted }
+                            }, releaseDriverOnClose = false, allowed = { consent.accepted },
+                            resetTrackersAtAllowanceReset = { settings.resetTrackersAtAllowanceReset }
                         )
                         monitors[id] = monitor
                         jobs[id] = job
@@ -110,15 +111,16 @@ class UsageService(private val scope: CoroutineScope) {
         }
     }
 
-    fun preview(
+    internal fun preview(
         definition: TrackerDefinition,
         preferences: DisplayPreferences,
         draftOptions: AnalyticsDisplayOptions?,
-        callback: (String) -> Unit,
+        resetTrackersAtAllowanceReset: Boolean,
+        callback: (TrackerPeriodPreview) -> Unit,
     ): Job {
         val modality = ModalityState.current()
         return scope.launch(ioDispatcher) {
-            val text = try {
+            val preview = try {
                 check(consent.accepted) { UsageConsent.REQUIRED_MESSAGE }
                 UsagePeriodResolver().validate(definition)
                 val context = currentCoroutineContext()
@@ -127,25 +129,25 @@ class UsageService(private val scope: CoroutineScope) {
                 UsageDatabase(profilePath(profile), true).use { reader ->
                     reader.readSnapshot {
                         val now = Clock.systemUTC().instant()
-                        PeriodPresentation.describe(
-                            reader.evaluate(
-                                definition,
-                                now,
-                                ZoneId.systemDefault(),
-                                draftOptions ?: if (profile.id == ProviderProfile.LEGACY_CODEX) settings.analyticsDisplay else profile.analytics
-                            ) { context.ensureActive() }, now, preferences
-                        )
+                        val options = draftOptions ?: if (profile.id == ProviderProfile.LEGACY_CODEX)
+                            settings.analyticsDisplay else profile.analytics
+                        val result = reader.evaluate(definition, now, ZoneId.systemDefault(), options, resetTrackersAtAllowanceReset) {
+                            context.ensureActive()
+                        }
+                        TrackerPeriodPreview(PeriodPresentation.describe(result, now, preferences), result, now)
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                "Preview unavailable: ${failure.message ?: "database is not ready"}"
+                TrackerPeriodPreview("Preview unavailable: ${failure.message ?: "database is not ready"}")
             }
-            ApplicationManager.getApplication().invokeLater({ callback(text) }, modality)
+            ApplicationManager.getApplication().invokeLater({ callback(preview) }, modality)
         }
     }
 }
+
+internal data class TrackerPeriodPreview(val details: String, val result: TrackerResult? = null, val evaluatedAt: Instant? = null)
 
 internal class UsageMonitor(
     scope: CoroutineScope,
@@ -159,6 +161,7 @@ internal class UsageMonitor(
     private val releaseDriverOnClose: Boolean = true,
     ioDispatcher: kotlin.coroutines.CoroutineContext = Dispatchers.IO,
     private val allowed: () -> Boolean = { true },
+    private val resetTrackersAtAllowanceReset: () -> Boolean = { false },
 ) {
     private class CompletedAnalytics {
         var key: Triple<Instant?, Long, QuotaPlanProfile>? = null
@@ -233,6 +236,7 @@ internal class UsageMonitor(
                                         val selectedZone = zone()
                                         val trackers = definitions().map { it.copy() }
                                         val options = analyticsOptions()
+                                        val resetAtAllowanceReset = resetTrackersAtAllowanceReset()
                                         mutableSnapshots.value = reader.readSnapshot {
                                             val collection = reader.collection()
                                             val refreshKey = Triple(collection.lastCompleted, completedScans.value, options.planProfile)
@@ -245,13 +249,16 @@ internal class UsageMonitor(
                                                 completed.key = refreshKey
                                             }
                                             val analytics = completed.analytics
+                                            val collectedQuotas = if (collection.lastCompleted?.let { it <= now } == true) {
+                                                UsageSnapshot(collection = collection, analytics = analytics, evaluatedAt = now)
+                                            } else null
                                             val results = trackers.map { tracker ->
                                                 context.ensureActive()
                                                 try {
                                                     reader.evaluate(
                                                         tracker,
                                                         now,
-                                                        selectedZone, options
+                                                        selectedZone, options, resetAtAllowanceReset, collectedQuotas
                                                     ) { context.ensureActive() }
                                                 } catch (failure: IllegalArgumentException) {
                                                     TrackerResult(

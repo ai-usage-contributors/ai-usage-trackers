@@ -85,8 +85,10 @@ internal class RibbonEntryPopup(private val project: Project, private val ribbon
         if (!ribbon.vertical || !ribbon.isShowing || ribbon.chooserRows().isEmpty()) { close(); return }
         val scroll = scroller ?: return
         val width = ribbon.width
-        val screen = ribbon.graphicsConfiguration.bounds
-        val insets = Toolkit.getDefaultToolkit().getScreenInsets(ribbon.graphicsConfiguration)
+        if (width <= 0) { close(); return }
+        val configuration = ribbon.graphicsConfiguration
+        val screen = configuration.bounds
+        val insets = Toolkit.getDefaultToolkit().getScreenInsets(configuration)
         val heightAvailable = (ribbon.locationOnScreen.y - screen.y - insets.top).coerceAtLeast(1)
         var rows = ribbon.chooserRows()
         val rowHeight = rows.flatten().maxOf { it.preferredSize.height }.coerceAtLeast(JBUI.scale(22))
@@ -95,10 +97,17 @@ internal class RibbonEntryPopup(private val project: Project, private val ribbon
         if (rowWidth < width) ribbon.reserveChooserWidth(scroll.verticalScrollBar.preferredSize.width)
         if (rowWidth != width) rows = ribbon.chooserRows(rowWidth)
         val key = buildList {
-            add(width); add(heightAvailable); add(ribbon.stepDirection)
+            add(width); add(rowWidth); add(rowHeight); add(heightAvailable); add(ribbon.stepDirection)
+            add(configuration.defaultTransform)
             rows.forEach { row -> add(row.map { Triple(it.value, it.font, it.theme) }) }
         }
-        if (key == signature) return
+        if (key == signature) {
+            if (current.isVisible) {
+                val location = location(current.size.height)
+                if (current.locationOnScreen != location) current.setLocation(location)
+            }
+            return
+        }
         val focusedId = (KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner as? RibbonValueButton)?.value?.id
         signature = key
         val rowsPanel = buildRows(rows, rowWidth, rowHeight) { id ->
@@ -134,10 +143,12 @@ internal class RibbonEntryPopup(private val project: Project, private val ribbon
             rows.forEachIndexed { rowIndex, row ->
                 var x = if (row.size == 1) ((width - row.single().measuredWidth()) / 2).coerceAtLeast(0) else 0
                 row.forEachIndexed { index, source ->
-                    val button = RibbonValueButton(source.value, source.font, source.theme, false) { select(source.value.id) }
-                    button.render(if (index == 0) "" else "· ", width)
+                    val button = RibbonValueButton(source.value, source.font, source.theme, false, source.graphicsConfiguration) {
+                        select(source.value.id)
+                    }
+                    button.render(if (index == 0) "" else "· ")
                     if (index > 0) x += JBUI.scale(2)
-                    val buttonWidth = minOf(width, button.preferredSize.width)
+                    val buttonWidth = minOf((width - x).coerceAtLeast(0), button.preferredSize.width)
                     button.setBounds(x, rowIndex * height, buttonWidth, height)
                     x += buttonWidth; buttons.add(button); panel.add(button)
                 }

@@ -13,6 +13,11 @@ enum class QuotaPercentMode(private val label: String) {
     override fun toString(): String = label
 }
 
+internal const val WEEKLY_QUOTA = "Weekly quota"
+internal const val WEEKLY_RESET = "Weekly reset"
+internal const val FIVE_HOUR_QUOTA = "5h quota"
+internal const val FIVE_HOUR_RESET = "5h reset"
+
 /** Settings only; no source paths, account identities or credentials. */
 data class AnalyticsDisplayOptions(
     var lastRequestLabel: String = "Last request",
@@ -30,10 +35,10 @@ data class AnalyticsDisplayOptions(
     var weeklyResetStyle: String = "",
     var fiveHourQuotaStyle: String = "",
     var fiveHourResetStyle: String = "",
-    var weeklyQuotaLabel: String = "Weekly quota",
-    var weeklyResetLabel: String = "Weekly reset",
-    var fiveHourQuotaLabel: String = "5h quota",
-    var fiveHourResetLabel: String = "5h reset",
+    var weeklyQuotaLabel: String = WEEKLY_QUOTA,
+    var weeklyResetLabel: String = WEEKLY_RESET,
+    var fiveHourQuotaLabel: String = FIVE_HOUR_QUOTA,
+    var fiveHourResetLabel: String = FIVE_HOUR_RESET,
     var colorWeeklyQuota: Boolean = false,
     var planProfile: QuotaPlanProfile = QuotaPlanProfile.CODEX_WEEKLY_AND_FIVE_HOUR,
     var showReportedPools: Boolean = false,
@@ -64,14 +69,8 @@ data class AnalyticsDisplayOptions(
         TokenMetricLayout(lastRequestMetricOrder, lastRequestTokenPrefix, lastRequestWeeklyPrefix, lastRequestFiveHourPrefix)
 
     fun validate() {
-        listOf(weeklyQuotaLabel, weeklyResetLabel, fiveHourQuotaLabel, fiveHourResetLabel).forEach { label ->
-            require(label.isNotBlank() && label.length <= 80 && label.none(Char::isISOControl)) {
-                "Status labels must contain 1–80 characters without control characters"
-            }
-        }
-        require(lastRequestLabel.isNotBlank() && lastRequestLabel.length <= 80 && lastRequestLabel.none(Char::isISOControl)) {
-            "Last request label must contain 1–80 characters without control characters"
-        }
+        listOf(lastRequestLabel, weeklyQuotaLabel, weeklyResetLabel, fiveHourQuotaLabel, fiveHourResetLabel)
+            .forEach(::validateStatusLabel)
         require(quotaScope.length <= 512 && quotaScope.none(Char::isISOControl)) { "Invalid quota observation scope" }
         require(fiveHourScope.length <= 512 && fiveHourScope.none(Char::isISOControl)) { "Invalid five-hour observation scope" }
         lastRequestMetricLayout().validate()
@@ -92,10 +91,10 @@ data class AnalyticsDisplayOptions(
     } catch (_: IllegalArgumentException) {
         copy(
             lastRequestLabel = "Last request",
-            weeklyQuotaLabel = "Weekly quota",
-            weeklyResetLabel = "Weekly reset",
-            fiveHourQuotaLabel = "5h quota",
-            fiveHourResetLabel = "5h reset",
+            weeklyQuotaLabel = WEEKLY_QUOTA,
+            weeklyResetLabel = WEEKLY_RESET,
+            fiveHourQuotaLabel = FIVE_HOUR_QUOTA,
+            fiveHourResetLabel = FIVE_HOUR_RESET,
             quotaScope = "",
             fiveHourScope = "",
             lastRequestStyle = "",
@@ -110,12 +109,19 @@ data class AnalyticsDisplayOptions(
     }
 }
 
+internal fun validateStatusLabel(label: String) {
+    require(label.length <= 80 && label.none(Char::isISOControl)) {
+        "Status labels must contain at most 80 characters without control characters"
+    }
+}
+
 data class QuotaSelection(
     val reading: QuotaObservation?,
     val refreshedAt: Instant?,
     val multipleScopes: Boolean,
     val windowMinutes: Int = 10080,
-    val evaluatedAt: Instant? = null
+    val evaluatedAt: Instant? = null,
+    val hasOnlySelectedPool: Boolean = false,
 ) {
     val expired: Boolean
         get() = reading?.usage?.resetsAt?.let { reset ->
@@ -206,7 +212,8 @@ object QuotaPresentation {
             at,
             candidates.map(::scope).distinct().size > 1,
             windowMinutes,
-            snapshot.evaluatedAt
+            snapshot.evaluatedAt,
+            selected != null && candidates.all { it.usage.bucket == selected.usage.bucket },
         )
     }
 }

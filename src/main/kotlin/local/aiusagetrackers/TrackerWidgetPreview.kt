@@ -13,7 +13,7 @@ import java.time.ZoneOffset
 import javax.swing.*
 
 /** Settings-owned renderer. No service, database, project, timers or live widget instances. */
-class TrackerWidgetPreview(private val move: (String, Int) -> Unit) : JPanel(BorderLayout(0, 4)), AutoCloseable {
+class TrackerWidgetPreview(private val move: (String, Int, Set<String>) -> Unit) : JPanel(BorderLayout(0, 4)), AutoCloseable {
     internal class Drag internal constructor(
         internal val owner: Any,
         internal val revision: Long,
@@ -127,10 +127,7 @@ class TrackerWidgetPreview(private val move: (String, Int) -> Unit) : JPanel(Bor
         if (closed) return
         val copies = trackers.map { it.copy() }
         val normalized = display.normalized().let {
-            if (QuotaEligibility.budget(capabilities)) it else it.copy(
-                weeklyPacing = false,
-                allTokenPercentUsed = false
-            )
+            if (QuotaEligibility.budget(capabilities)) it else it.copy(weeklyPacing = false)
         }
         val applicable = QuotaEligibility.budget(capabilities)
         val fiveHour = QuotaEligibility.budget(capabilities, 300)
@@ -159,8 +156,10 @@ class TrackerWidgetPreview(private val move: (String, Int) -> Unit) : JPanel(Bor
         val fiveHour = QuotaMetricPresentation(BigDecimal("6150000"), "Synthetic five-hour budget for this preview.",
             applicable = fiveHourApplicable)
         for (definition in definitions.filter { it.visible }) {
+            val value = sampleValue(definition, now, quota, fiveHour)
+            if (value.displayText().isEmpty()) continue
             if (labels.isNotEmpty()) row.add(JLabel("·"))
-            val label = sampleLabel(definition, sampleValue(definition, now, quota, fiveHour))
+            val label = sampleLabel(definition, value)
             labels += label
             row.add(label)
         }
@@ -176,9 +175,9 @@ class TrackerWidgetPreview(private val move: (String, Int) -> Unit) : JPanel(Bor
         fiveHour: QuotaMetricPresentation,
     ): StatusValue {
         val period = ResolvedPeriod(listOf(UsageInterval(now.minusSeconds(3600), now)), ZoneOffset.UTC)
-        val total = if (sampleState.selectedIndex == 1) null else 1_230_000L
-        val value = WidgetText.trackerValue(TrackerResult(definition, period, total), now, preferences, quota, fiveHour)
-        return if (sampleState.selectedIndex == 2) {
+        val total = if (sampleState.selectedIndex in 1..2) null else 1_230_000L
+        val value = WidgetText.trackerValue(TrackerResult(definition, period, total), now, preferences, quota, fiveHour, loadingSample = sampleState.selectedIndex == 2)
+        return if (sampleState.selectedIndex == 2 && !value.composedTracker) {
             value.copy(text = "loading", raw = null, state = StatusValueState.LOADING, fiveHourColor = null, neutralRanges = emptyList())
         } else value
     }
@@ -195,7 +194,7 @@ class TrackerWidgetPreview(private val move: (String, Int) -> Unit) : JPanel(Bor
             cursor = Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR)
             toolTipText = "Preview sample values and drag visible trackers to change their order."
             accessibleContext.accessibleName =
-                "${definition.name}: ${if (sampleState.selectedIndex == 2) "loading" else value.text} — draggable sample tracker"
+                "${value.accessibleText} — draggable sample tracker"
             transferHandler = handler
             addMouseMotionListener(object : MouseAdapter() {
                 override fun mouseDragged(e: MouseEvent) {
@@ -211,7 +210,7 @@ class TrackerWidgetPreview(private val move: (String, Int) -> Unit) : JPanel(Bor
         .let { if (it < 0) labels.size else it }
 
     internal fun beginDrag(id: String): Drag? {
-        if (closed || active != null || definitions.none { it.id == id && it.visible }) return null
+        if (closed || active != null || labels.none { it.getClientProperty("trackerId") == id }) return null
         return Drag(owner, revision, id).also { active = it }
     }
 
@@ -219,10 +218,11 @@ class TrackerWidgetPreview(private val move: (String, Int) -> Unit) : JPanel(Bor
         !closed && drag === active && drag.owner === owner && drag.revision == revision
 
     internal fun drop(drag: Drag, index: Int): Boolean {
-        if (!accepts(drag) || index !in 0..definitions.count { it.visible }) return false
-        val changed = TrackerOrdering.moveVisible(definitions, drag.id, index) != definitions
+        if (!accepts(drag) || index !in 0..labels.size) return false
+        val displayedIds = labels.map { it.getClientProperty("trackerId") as String }.toSet()
+        val changed = TrackerOrdering.moveVisible(definitions, drag.id, index, displayedIds) != definitions
         finishDrag()
-        if (changed) move(drag.id, index)
+        if (changed) move(drag.id, index, displayedIds)
         return true
     }
 

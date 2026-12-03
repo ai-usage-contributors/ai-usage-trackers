@@ -177,6 +177,100 @@ class PhaseBQuotaTest {
     }
 
     @Test
+    fun currentTrackersRestartAtTheLatestSupportedScheduledAllowanceReset() {
+        val home = temp.newFolder().toPath()
+        val file = Files.createDirectories(home.resolve("sessions")).resolve("allowance.jsonl")
+        val reset = at.plusSeconds(20 * 60)
+        val reported = quota(reset = reset).replace(at.plusSeconds(7200).epochSecond.toString(), reset.plusSeconds(5 * 60).epochSecond.toString())
+        Files.writeString(file, listOf(
+            TestLogs.meta(),
+            TestLogs.event(10, reset.minusSeconds(1).toString()),
+            TestLogs.event(30, reset.plusSeconds(1).toString()),
+            reported
+        ).joinToString("\n"))
+        val hourly = TrackerDefinition(unit = SpanUnit.HOUR)
+        val rolling = hourly.copy(mode = PeriodMode.ELAPSED)
+        val repeating = hourly.copy(mode = PeriodMode.REPEATING, anchor = "2026-11-04T12:05:00")
+        UsageDatabase(home.resolve("allowance.sqlite")).use { database ->
+            CodexUsageCollector(database).collect(Discovery(setOf(home), emptySet()), reset.plusSeconds(1))
+            for (tracker in listOf(hourly, rolling, repeating)) {
+                assertEquals(10L, database.evaluate(tracker, reset.minusNanos(1), ZoneOffset.UTC,
+                    resetTrackersAtAllowanceReset = true).total)
+                assertEquals(0L, database.evaluate(tracker, reset, ZoneOffset.UTC,
+                    resetTrackersAtAllowanceReset = true).total)
+                assertEquals(30L, database.evaluate(tracker, reset.plusSeconds(2), ZoneOffset.UTC).total)
+                assertEquals(20L, database.evaluate(tracker, reset.plusSeconds(2), ZoneOffset.UTC,
+                    resetTrackersAtAllowanceReset = true).total)
+                assertEquals(0L, database.evaluate(tracker, reset.plusSeconds(300), ZoneOffset.UTC,
+                    resetTrackersAtAllowanceReset = true).total)
+            }
+            val historical = hourly.copy(mode = PeriodMode.FIXED, fixedStart = "2026-11-04T12:00:00", fixedEnd = "2026-11-04T12:20:00")
+            assertEquals(10L, database.evaluate(historical, reset.plusSeconds(300), ZoneOffset.UTC,
+                resetTrackersAtAllowanceReset = true).total)
+            val onlyWeekly = AnalyticsDisplayOptions(planProfile = QuotaPlanProfile.CODEX_WEEKLY)
+            assertEquals(20L, database.evaluate(hourly, reset.plusSeconds(300), ZoneOffset.UTC, onlyWeekly, true).total)
+            assertEquals(30L, database.evaluate(hourly.copy(quotaPoolId = "other"), reset.plusSeconds(300), ZoneOffset.UTC,
+                resetTrackersAtAllowanceReset = true).total)
+        }
+    }
+
+    @Test
+    fun zeroReadingWithTheSameDeadlineRestartsCurrentTotalsAndSurvivesReopening() {
+        val home = temp.newFolder().toPath()
+        val file = Files.createDirectories(home.resolve("sessions")).resolve("early-allowance.jsonl")
+        val reset = at.plusSeconds(20 * 60)
+        val later = reset.plusSeconds(3)
+        Files.writeString(file, listOf(
+            TestLogs.meta(),
+            TestLogs.event(10, reset.minusSeconds(1).toString()),
+            TestLogs.event(40, reset.plusSeconds(2).toString()),
+            quota(),
+            quota(reset.minusSeconds(2), "10"),
+            quota(reset, "0"),
+            quota(reset.plusSeconds(1), "0"),
+            quota(later, "2"),
+        ).joinToString("\n"))
+        val path = home.resolve("early-allowance.sqlite")
+        UsageDatabase(path).use { database ->
+            CodexUsageCollector(database).collect(Discovery(setOf(home), emptySet()), later)
+            val tracker = TrackerDefinition(unit = SpanUnit.HOUR, colorByQuotaGoal = true)
+            assertEquals(10L, database.evaluate(tracker, reset.minusNanos(1), ZoneOffset.UTC,
+                resetTrackersAtAllowanceReset = true).total)
+            assertEquals(0L, database.evaluate(tracker, reset, ZoneOffset.UTC,
+                resetTrackersAtAllowanceReset = true).total)
+            val result = database.evaluate(tracker, later, ZoneOffset.UTC, resetTrackersAtAllowanceReset = true)
+            assertEquals(30L, result.total)
+            assertEquals(reset, result.period.intervals.single().start)
+        }
+        UsageDatabase(path).use { database ->
+            val tracker = TrackerDefinition(unit = SpanUnit.HOUR)
+            assertEquals(30L, database.evaluate(tracker, later, ZoneOffset.UTC, resetTrackersAtAllowanceReset = true).total)
+            assertEquals(40L, database.evaluate(tracker, later, ZoneOffset.UTC).total)
+        }
+    }
+
+    @Test
+    fun aRestartedTimerSuppliesAnEarlyBoundaryAndAnExpiredTimerDoesNotRepeat() {
+        val reset = at.plusSeconds(1800)
+        val report = reading().copy(time = reset.plusSeconds(30), usage = reading().usage.copy(
+            usedPercent = 1.0, resetsAt = reset.plusSeconds(7 * 86400).epochSecond
+        ))
+        assertEquals(reset, ResetWindowResolver.allowanceStart(report, report.time, 10080))
+        assertEquals(end, ResetWindowResolver.allowanceStart(reading(), end.plusSeconds(8 * 86400), 10080))
+        assertNull(ResetWindowResolver.allowanceStart(report, reset.minusSeconds(1), 10080))
+    }
+
+    @Test
+    fun allowanceResetPreferenceDefaultsOffAndSurvivesSettingsUpdates() {
+        val before = UsageSettings()
+        assertFalse(before.resetTrackersAtAllowanceReset)
+        before.update(before.extraHomes, before.trackers, resetTrackersAtAllowanceReset = true)
+        val restored = UsageSettings().apply { loadState(before.state) }
+        restored.update(restored.extraHomes, restored.trackers)
+        assertTrue(restored.resetTrackersAtAllowanceReset)
+    }
+
+    @Test
     fun resetOnDstSundayUsesAbsoluteTimeWithoutChangingWeekdaySelection() {
         val home = temp.newFolder().toPath()
         val source = Files.createDirectories(home.resolve("sessions")).resolve("dst.jsonl")

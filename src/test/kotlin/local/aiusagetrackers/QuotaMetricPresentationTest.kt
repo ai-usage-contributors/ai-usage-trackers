@@ -112,7 +112,7 @@ class QuotaMetricPresentationTest {
             snapshot, DisplayPreferences(allTokenPercentUsed = true), true,
             AnalyticsDisplayOptions(quotaPercentMode = QuotaPercentMode.REMAINING)
         )
-        assertEquals(listOf("2.5M|7.4%", "2.5M|7.4%"), values.map { it.text })
+        assertEquals(listOf("2.5M", "2.5M"), values.map { it.text })
         val individual = WidgetText.values(
             snapshot,
             showLastRequest = true,
@@ -245,7 +245,7 @@ class QuotaMetricPresentationTest {
             analyticsDisplay = AnalyticsDisplayOptions(lastRequestPercentUsed = true)
         )
         val restored = UsageSettings().apply { loadState(settings.state) }
-        assertEquals(display, restored.display)
+        assertEquals(display.copy(allTokenPercentUsed = false), restored.display)
         assertTrue(restored.analyticsDisplay.lastRequestPercentUsed)
         definition.showPercentUsed = false
         assertTrue(restored.trackers.single().showPercentUsed)

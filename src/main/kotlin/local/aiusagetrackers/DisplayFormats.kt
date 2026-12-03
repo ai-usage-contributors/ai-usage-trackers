@@ -49,6 +49,8 @@ data class DisplayPreferences(
     var coloringEnabled: Boolean = true,
     @get:Property(filter = SkipDefaultValuesSerializationFilters::class)
     var separateFiveHourColors: Boolean = true,
+    @get:Property(filter = SkipDefaultValuesSerializationFilters::class)
+    var advancedTrackerLayout: Boolean = false,
 ) {
     fun validate() {
         require(fixedAuxiliary.split(",").all { it.isEmpty() || it in setOf("request", "quota:10080", "quota:300", "reset:10080", "reset:300") }) { "Unknown fixed auxiliary metric" }

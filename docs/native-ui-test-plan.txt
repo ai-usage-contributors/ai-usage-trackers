@@ -1,7 +1,246 @@
 NATIVE UI ACCEPTANCE PLAN
-CURRENT CANDIDATE: 1.3.1. Replay the existing scenarios on IDEA 2026.3,
-including a fresh install and an upgrade from 1.3.0. See native-ui-testing.txt
-for the candidate record.
+CURRENT RELEASE ACCEPTANCE — 1.4.0
+
+Verify the candidate ZIP against the acceptance record. Repeat prior applicable
+scenarios on the 1.4.0 candidate and supported IDE targets.
+
+N23 - Allowance reset for current trackers. With a one-hour calendar tracker,
+a rolling tracker and a historical range, confirm the normal counts with the
+General setting off. Enable it and apply. Replay scheduled weekly and five-hour
+resets and a manual reset reflected in a fresh quota reading. Verify current
+totals clear and count subsequent usage, with coloring off and on. Verify the
+historical range and a tracker bound to another pool keep their own totals.
+Check the label and checkbox descriptions, preview, restart, and disabling.
+
+N22 - Mixed-DPI status widget. On Windows, use a 150% display and a display
+with a different scale. Start IntelliJ on each display, then move the same
+window in both directions. Use colored weekly, daily, five-hour and hourly
+values with distinct color spans and visible separators. Verify one line of
+text per value in the pinned area, ribbon and vertical-step chooser. Change
+the available status-bar width, then restore it. Verify the ribbon shrinks
+first, constrained values shorten, Info remains reachable while it fits, and
+full text and colors recover. Repeat with coloring disabled and re-enabled.
+
+N21 - Tracker layout. With an eligible two-hour tracker, verify the four
+checkboxes stay in their fixed order. Drag the checked values horizontally in
+Component order. Verify the grabbed value outline and insertion line, including
+the first and last gaps and cancellation on release outside the strip. Focus a
+value and use Alt+Left and Alt+Right. Check that the selected tracker’s
+collected values, prefixes, separators, and order match the fixed and ribbon
+entries. Check that unavailable values show a dash, the strip scrolls at narrow
+widths, and rapid account or period changes cannot show the previous data.
+Clear Label text or enter spaces. Verify Label is disabled and leaves the
+display and order strip. Enter text again and verify the prior checkbox state
+returns. Repeat after saving and reopening. Open the category help at narrow
+and wide settings widths. With Period details expanded and
+scrolled below the viewport, toggle each component and wait for any pending
+background preview. Verify the settings viewport stays in place and the
+widget preview updates. Repeat with the preview pinned and unpinned and at
+different dialog heights. Change a period value and confirm the details
+refresh without pulling the focused editor out of view. Switch to a daily
+tracker or a weekly-only plan and verify the five-hour row disappears.
+Toggle Show component legend under Component order. Verify that every value
+badge matches its name by text and color and follows the component during a
+drag. Check light and dark themes, narrow panes, and a monochrome view. Switch
+trackers and reopen Settings to verify the preference persists. Compare the
+widget preview with the legend on and off.
+In Advanced mode, verify the order strip hides, then check dense references, mixed separators, invalid input,
+preview parity, Apply/Reset, and retention across restart. Check hover help
+and accessible descriptions for the editor and its controls. Exercise portable
+v17 import/export and upgrade from the previous release. Check the global
+weekly option with eligible and ineligible accounts, and clear one individual
+checkbox to verify the global box clears and other choices remain selected.
+
+PREVIOUS RELEASE ACCEPTANCE — 1.3.4
+
+Use the signed 1.3.4 ZIP and verify its hash against the acceptance record.
+Repeat the prior applicable scenarios on that artifact.
+
+N20 - Open a profile with named, hidden weekly and five-hour percentage and
+reset labels. Verify the four editors open blank, the values stay visible, and
+the saved names still identify them in accessible text. Switch accounts, enter
+replacement labels, clear them again, save and reopen the IDE. Check the widget
+and settings preview with current, stale and unavailable readings, and verify
+Usage Info and accessible text identify the metrics.
+
+PREVIOUS RELEASE ACCEPTANCE PLAN — 1.3.3
+
+Use the signed 1.3.3 ZIP and verify its hash against the acceptance record.
+Repeat the prior applicable scenarios on that artifact.
+
+N18 - Start with one eligible vendor and one account. Verify that Displayed
+vendor, the account selector and the inactive carousel toggle are hidden. Add
+an account and enable a second eligible vendor, then verify the relevant rows
+appear. With the carousel on, disable the second vendor and verify the toggle
+remains available. On Quota, verify the weekly and five-hour rows independently
+with Automatic alone, an available source and an unavailable pin. In Trackers
+and Last request, toggle local and global shares and verify Metric order is
+visible only with a displayed share and restores its saved order.
+
+N19 - Open an older profile with both hide-label options enabled and named.
+Verify that the editable fields are blank, the values have no visible label,
+and the saved names still identify them in accessible text. Edit and clear
+both fields, reopen settings, and check fixed/ribbon rows and Usage Info.
+Duplicate an unnamed tracker, export/import a v16 file, and import a v15 file
+with named hidden trackers. Verify displayed values, fallback identities,
+saved names, and label behavior after restart.
+
+PREVIOUS RELEASE ACCEPTANCE PLAN — 1.3.2
+
+Use the signed 1.3.2 ZIP and record its hash, source snapshot and native
+environment. Repeat the prior applicable scenarios on that artifact.
+
+N17 - Use a Codex account with one weekly pool and two five-hour pools.
+In the tracker editor verify that an inherited weekly selection hides the entire
+Quota pool row. Switch a five-hour tracker between provider-reset and calendar
+periods and verify that the row follows the selected window. When visible, verify
+the inherited option reads Use account setting. Open a tracker with a missing
+saved pool and verify the row stays visible and the binding can be repaired.
+While the editor is open, collect another weekly pool and verify the row appears.
+
+Owner observation on the pre-release change: the row was hidden on the owner's
+account. The visible-row variant and controlled replay on the signed 1.3.2
+artifact are pending.
+
+PREVIOUS RELEASE ACCEPTANCE PLAN — 1.3.1
+
+Goal: complete the controlled native replay of all 53 scenario IDs on the final
+signed 1.3.1 ZIP in IntelliJ IDEA 2026.3 on Windows. The acceptance record
+identifies IU-263.7307.200 as the verified build. Cover a clean install and a
+1.3.0 upgrade. For each profile-dependent variant, record which profile was used.
+Run N09, N14 and independent A01 first. Controlled N10/N11 variants follow,
+then the rest of the replay. Earlier USER-PASS and agent observations remain
+historical evidence. The final signed artifact has no recorded native execution.
+This plan is prepared for a separately authorized run on an unlocked workstation.
+
+1. Prepare the exact candidate and fixtures
+
+- Install build/distributions/ai-usage-trackers-1.3.1-signed.zip from disk.
+  Recheck SHA256 before installation and record the plugin version and IDE build
+  shown after installation. Expected ZIP SHA256:
+  546D651C7CDAC6EAB35D75361FDFA89C6EFFD1FDE71326D3AB694D6CF01A21BA
+  Use the source snapshot in the final signed entry of native-ui-testing.txt.
+- Seed two upgrade snapshots with the signed 1.3.0 ZIP, one without a saved
+  usage agreement and one with saved agreement, tracker settings, usage history
+  and an acknowledged Log Integrity finding. Expected 1.3.0 ZIP SHA256:
+  039C44B2282F38E1ACA2F3C88FEDCBEA34281E26E689E9D3B800425C8E66B726
+  Start from a clean profile for fresh-install checks. Clone test profile data
+  while the IDE is closed. Use a single running test IDE with two disposable
+  projects where required. Keep config, system, plugins and logs isolated.
+  Confirm the active test window and process before input.
+- Keep production sources out of reach, including sources auto-discovered by
+  the default Codex account. Use a dedicated test user or VM when needed.
+  Generate deterministic Codex, Claude and Antigravity fixtures using
+  tools/synthetic-usage/generate.py with per-run configs and fresh output
+  directories. Record fixture identities, expected totals and reset instants.
+  Use separate demo accounts or restore the test snapshot between datasets so
+  retained history cannot affect the expected totals. Prepare a Java project
+  that reaches SDK setup, portable export/import fixtures and a reversible
+  sandbox-only method for source and database failure injection.
+- Arrange a second monitor for N10 and an approved NVDA setup for A01. Verify
+  Speech Viewer capture in the test IDE. Test mouse tooltips with IDEA screen
+  reader mode off, then enable that mode for spoken checks. IDEA can suppress
+  button and widget hover tooltips in screen reader mode.
+  IDEA setup: https://www.jetbrains.com/help/idea/accessibility.html
+  NVDA Speech Viewer: https://download.nvaccess.org/documentation/userGuide.html#SpeechViewer
+
+2. Close the named gaps first
+
+- N09 — Begin with the clean profile and Java SDK setup. Observe startup
+  unattended through setup completion and check for absence of a consent
+  dialog, collection activity and a usage database. On the status bar, open
+  Review usage agreement with and without visible vendors. Exercise the Privacy
+  Policy link, Cancel and Reset, then Apply/OK and restart. Confirm collection
+  for enabled fixture accounts and check both project windows. Withdraw while
+  usage popups are open, append a known fixture event, and verify that popups
+  close, processing and readings stay off, and existing history survives.
+  Reaccept and verify collection resumes without duplication. Check that the
+  agreement is local and excluded from portable export and settings sync.
+  Repeat startup and consent checks on both upgrade profiles. The 1.0.0 automatic
+  consent popup is historical. Record the Marketplace result as an N09 follow-up
+  using the same signed ZIP. Obtain JetBrains install-plugin-test evidence
+  showing whether the warning from build 408564 recurs. If the check requires an
+  upload or access to a report that is unavailable, mark the Marketplace
+  subcheck BLOCKED and record what is needed. A separate request is required
+  for a Marketplace submission.
+  Marketplace review: https://plugins.jetbrains.com/docs/marketplace/understanding-plugin-security.html
+- N14 — Use mixed durations including an equal-duration pair, a hidden tracker
+  and a selected tracker. Sort both ways and verify stable ties, preserved
+  selection, hidden state and preview/widget order. Test Apply, Cancel and
+  persistence after reopening. In Advanced, check import/export help, transfer
+  controls during a transfer, selected/all export, empty-list export disabled,
+  inclusion/exclusion of optional content, import preview, merge, replace and
+  cancellation. Compare transferred values and final saved settings against the
+  fixture, including account bindings. Reuse these fixtures for T01–T06.
+- A01 — Complete keyboard traversal and mouse tooltips for setting labels,
+  controls and nested inputs, including conditional controls. With NVDA active
+  and IDEA screen-reader support enabled, record actual spoken names,
+  descriptions, state and focus for all tabs, nested editors, preview, transfer
+  dialogs, consent and widget popups. Exercise errors and focus recovery when
+  controls disappear. Save a redacted Speech Viewer transcript. If a reader
+  cannot be used, mark that variant BLOCKED and continue the other batches.
+
+3. Replay the remaining release scope
+
+Primary assignment covers each of the 53 scenario IDs once. Use the detailed
+scenarios below, the Given/When/Then in native-ui-testing.txt and the timing
+tables in TECHNICAL.md section 10 for expected results. Where behavior changed
+since an older scenario, retain its ID and use the current behavior.
+
+- N10, N11 (2) — Exercise monitor disconnect/reconnect with the IDE on each
+  display, two projects and pointer positions over the widget, carousel, popup
+  and outside it. Check keyboard scoping, recovery, disposal and bounded IDE
+  logs. For daily usage at weekly reset, use known events before and at reset
+  and across the following midnight. Check missing quota, eligibility, settings
+  persistence and portable round-trip. Schedule real reset boundaries or use
+  an isolated test clock where supported. Leave the workstation clock alone.
+- W01–W04, W10, N01, N02, N04 (8) — Test fixed widget basics, refresh, two
+  project windows, repeated reopen and restart, popup ownership and teardown.
+  Verify experimental labels, account limits and protections, large synthetic
+  source import, cancellation, rollback and retry without double counting.
+- S01–S08, A02 (9) — Test tabs and conditional controls, preview, validation
+  and help with light/dark transitions, normal/enlarged zoom and display
+  scaling, and narrow/near-full-screen settings geometry.
+- T01–T06, N06, N07 (8) — Extend N14 with configuration round-trips, optional
+  content, account mapping, tracker limits, invalid files, literal text and
+  draft versus saved state. Check documented legacy import defaults using
+  fixtures for those formats and confirm safe rejection of unsupported formats.
+- C01–C09, N08 (10) — Cover vendor membership, ribbon modes, overflow, inner
+  and outer gestures, keyboard and focus, popup context, hit targets and
+  animation timing. Capture timestamped evidence for timing, and verify
+  ordinary editor and Project shortcuts still work outside the widget.
+- W05–W09, Q01–Q02, N03, N05, N12, N13, N15, N16 (13) — Verify Usage Info,
+  refresh, quota freshness and reset states, pinned pools, warning and
+  acknowledgement behavior including failure and retry, and completion
+  timestamps. Replay the detailed quota share and coloring variants, the
+  five-hour tracker period and rollover, wording and upgrade acknowledgement
+  checks, and countdown boundaries in fixed and ribbon placement. Verify the
+  shortened 1.3.1 note, the 1.3.0 summary and the full history link.
+
+4. Record results and close the run
+
+- Append a dated 1.3.1 run to native-ui-testing.txt. For each ID and variant,
+  record Given/When/Then, observed behavior, status and evidence reference.
+  Include exact artifact hash, source snapshot, IDE version/build, Windows
+  build, theme, zoom, scaling, monitor geometry, input and assistive setup,
+  and fixture identities. Use redacted screenshots, timed recordings, spoken
+  output, settings/ledger comparisons and bounded IDE log excerpts as needed.
+  Store explicitly created logs under the user-configured external agent log
+  root for this repository and branch.
+- Record PASS, FAIL, LIMITED, INCONCLUSIVE, BLOCKED or NOT RUN per variant.
+  Count a parent PASS after all required variants pass. Report the tally out
+  of 53, the unresolved variants and any release-blocking defects. If safe
+  fault injection, assistive technology or monitor hardware is unavailable,
+  record the affected variant and resume the rest. Preserve failed results.
+  After a fix, identify the resulting candidate, retest the defect and related
+  regressions, and complete the release matrix for that exact artifact.
+- Restore test settings, display and input setup, release fault-injection
+  locks, and close the test IDE. Record the actual restoration outcome.
+  Keep Marketplace verification visible as an external check. Track real
+  Claude and Antigravity subscriber acceptance under TECHNICAL.md section 5
+  when contributors and eligible subscriptions are available.
+
+CURRENT SCENARIO DETAILS
 
 N16 - Five-hour reset format: with synthetic weekly and five-hour quota readings,
 show both resets. Expect 4h 59m, 1h 0m and 0h 0m for the five-hour reset at
@@ -126,6 +365,8 @@ Status: USER-TESTED by owner report on 2026-11-16; see section10 of the acceptan
 record. The detailed controlled variants above are retained as the replay plan.
 Prepared: 2026-11-16 | Planned plugin version: 1.0.0
 Execution status: PARTIAL R1 execution on 2026-11-16, explicitly user-authorized. See native-ui-testing.txt section 7 for observations, defects and remaining scope.
+
+HISTORICAL RUN PROCEDURE AND REUSABLE SCENARIO VARIANTS
 
 1. PURPOSE AND BASELINE
 

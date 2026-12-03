@@ -47,7 +47,7 @@ class RibbonSteppingTest {
         var now = 0L
         UsageRibbon { now }.use { ribbon ->
             val entries = buttons()
-            val width = entries[0].measuredWidth() * 2 + entries[0].getFontMetrics(entries[0].font).stringWidth("· ") + 2
+            val width = entries[0].measuredWidth() + entries[1].measuredWidth("· ") + 2
             ribbon.configure(width, 0, RibbonScrollMode.HORIZONTAL_STEP, 1)
             ribbon.setEntries(entries); ribbon.setSize(width, 22); ribbon.doLayout()
             assertEquals(0, ribbon.viewPosition.x)
@@ -87,7 +87,7 @@ class RibbonSteppingTest {
             assertEquals(listOf("D", "C", "B", "A"), ribbon.chooserRows().flatten().map { it.value.id })
             ribbon.setSize(25, 22); ribbon.doLayout()
             assertEquals(1, entries.count { it.isVisible })
-            assertTrue(entries.single { it.isVisible }.text.endsWith("…"))
+            assertTrue(entries.single { it.isVisible }.visibleLine().text.endsWith("…"))
             assertEquals(25, entries.single { it.isVisible }.width)
         }
     }

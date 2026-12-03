@@ -32,9 +32,9 @@ class TrackerWidgetPreviewTest {
         var draft = settings.trackers
         var moves = 0
         lateinit var preview: TrackerWidgetPreview
-        preview = TrackerWidgetPreview { id, insertion ->
+        preview = TrackerWidgetPreview { id, insertion, displayedIds ->
             moves++
-            draft = TrackerOrdering.moveVisible(draft, id, insertion)
+            draft = TrackerOrdering.moveVisible(draft, id, insertion, displayedIds)
             preview.update(draft, DisplayPreferences())
         }
         preview.use {
@@ -73,7 +73,7 @@ class TrackerWidgetPreviewTest {
     @Test
     fun transferPayloadStaysInJvmAndClipboardPasteIsRejected() = SwingUtilities.invokeAndWait {
         var moves = 0
-        val preview = TrackerWidgetPreview { _, _ -> moves++ }
+        val preview = TrackerWidgetPreview { _, _, _ -> moves++ }
         preview.use {
             preview.update(definitions(), DisplayPreferences())
             val label = preview.descendants().filterIsInstance<JLabel>()
@@ -92,8 +92,8 @@ class TrackerWidgetPreviewTest {
     @Test
     fun staleExternalCancelledAndDisposedDragsCannotChangeDraft() = SwingUtilities.invokeAndWait {
         var moves = 0
-        val preview = TrackerWidgetPreview { _, _ -> moves++ }
-        val other = TrackerWidgetPreview { _, _ -> error("Cross-dialog transfer") }
+        val preview = TrackerWidgetPreview { _, _, _ -> moves++ }
+        val other = TrackerWidgetPreview { _, _, _ -> error("Cross-dialog transfer") }
         try {
             val draft = definitions()
             preview.update(draft, DisplayPreferences())
@@ -121,7 +121,7 @@ class TrackerWidgetPreviewTest {
 
     @Test
     fun samplesAreExplicitAndDisplayStatesNeverNeedCollectedUsage() = SwingUtilities.invokeAndWait {
-        val preview = TrackerWidgetPreview { _, _ -> error("No-op move must not publish") }
+        val preview = TrackerWidgetPreview { _, _, _ -> error("No-op move must not publish") }
         preview.use {
             preview.update(definitions(), DisplayPreferences(datePattern = "invalid['"))
             assertTrue(preview.descendants().filterIsInstance<JLabel>().any { "sample data" in it.text })

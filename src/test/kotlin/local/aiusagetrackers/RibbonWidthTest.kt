@@ -1,12 +1,58 @@
 package local.aiusagetrackers
 
+import com.intellij.util.ui.JBUI
 import com.google.gson.JsonParser
 import java.awt.Color
+import java.awt.Dimension
 import java.awt.Font
+import java.awt.GraphicsConfiguration
+import java.awt.GraphicsDevice
+import java.awt.Rectangle
+import java.awt.geom.AffineTransform
+import java.awt.image.ColorModel
+import javax.swing.JPanel
 import javax.swing.SwingUtilities
 import kotlin.test.*
 
 class RibbonWidthTest {
+    @Test
+    fun coloredTextFitsAtItsMeasuredWidthOnAFractionalScale() = SwingUtilities.invokeAndWait {
+        val configuration = object : GraphicsConfiguration() {
+            override fun getDefaultTransform(): AffineTransform = AffineTransform.getScaleInstance(1.5, 1.5)
+            override fun getNormalizingTransform(): AffineTransform = AffineTransform()
+            override fun getDevice(): GraphicsDevice = error("No physical display is required")
+            override fun getColorModel(): ColorModel = ColorModel.getRGBdefault()
+            override fun getColorModel(transparency: Int): ColorModel = colorModel
+            override fun getBounds(): Rectangle = Rectangle()
+        }
+        val value = StatusValue("five-hour", "5h U", "16.3M|3%|21%", quotaColorEnabled = true, neutralRanges = listOf(5..5, 8..8))
+        val button = RibbonValueButton(value, Font(Font.DIALOG, Font.PLAIN, 13), Color.BLACK, true, configuration) {}
+        button.render("· ")
+        button.size = button.preferredSize
+        assertEquals("· 5h U: 16.3M|3%|21%", button.visibleLine().text)
+        assertEquals(button.width - button.insets.left - button.insets.right, button.visibleLine().width)
+        button.setSize(button.width - 15, button.height)
+        assertTrue(button.visibleLine().text.endsWith("…"))
+        assertEquals(value.accessibleText, button.accessibleContext.accessibleName)
+    }
+
+    @Test
+    fun narrowStatusBarKeepsControlsOnOneRowAndReservesSpaceForInfo() = SwingUtilities.invokeAndWait {
+        val label = JPanel().apply { preferredSize = Dimension(30, 18) }
+        val pinned = JPanel().apply { preferredSize = Dimension(120, 18) }
+        val ribbon = JPanel().apply { preferredSize = Dimension(80, 18) }
+        val info = JPanel().apply { preferredSize = Dimension(22, 18) }
+        val row = JPanel(StatusBarRow(ribbon, pinned, label, info))
+        listOf(label, pinned, ribbon, info).forEach { row.add(it) }
+        row.setSize(30 + 90 + 22 + 3 * JBUI.scale(2), 22)
+        row.doLayout()
+        assertEquals(0, ribbon.width)
+        assertEquals(90, pinned.width)
+        assertEquals(22, info.width)
+        assertEquals(row.width, info.x + info.width)
+        assertTrue(row.components.all { it.y == 2 })
+    }
+
     private fun entry(id: String, text: String) = RibbonValueButton(
         StatusValue(id, "", text),
         Font(Font.MONOSPACED, Font.PLAIN, 12), Color.BLACK, true
@@ -24,14 +70,14 @@ class RibbonWidthTest {
             ribbon.size = ribbon.preferredSize; ribbon.doLayout()
             if (mode == RibbonScrollMode.VERTICAL_STEP) {
                 assertTrue(wide.isVisible)
-                assertEquals(wide.value.displayText(), wide.text)
+                assertEquals(wide.value.displayText(), wide.visibleLine().text)
                 assertFalse(short.isVisible)
             }
             ribbon.configure(80, 0, mode, expandToFit = false)
             assertEquals(80, ribbon.preferredSize.width)
             assertNull(ribbon.widthExpansionWarning)
             ribbon.size = ribbon.preferredSize; ribbon.doLayout()
-            if (mode == RibbonScrollMode.VERTICAL_STEP) assertTrue("…" in wide.text)
+            if (mode == RibbonScrollMode.VERTICAL_STEP) assertTrue("…" in wide.visibleLine().text)
 
         }
     }

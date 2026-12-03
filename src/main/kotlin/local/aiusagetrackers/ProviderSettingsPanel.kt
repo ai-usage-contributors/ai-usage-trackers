@@ -272,9 +272,12 @@ class ProviderSettingsPanel(private val changed: () -> Unit, private val addDefa
         updateSettingsChoices(account, draft.profiles.filter { it.vendor == vendor }.map { AccountChoice(it.id, it.vendor.supportLabel(it.alias)) }, draft.account(vendor)?.let { AccountChoice(it.id, it.vendor.supportLabel(it.alias)) })
         displayed.repaint()
         displayed.isEnabled = !draft.display.carousel
+        setSettingVisible(displayed, eligible.size != 1, editorVendor)
+        setSettingVisible(account, account.itemCount != 1, addAccount)
         status.text = if (draft.account(vendor)?.configured() == true) "Sources configured. Check Usage Info for import results." else "Add usage sources and confirm they belong to this account."
         if (vendor.experimental) status.text = "Experimental — ${if (draft.account(vendor)?.configured() == true) "sources configured" else "setup required"}; subscription validation pending"
         carousel.isSelected = draft.display.carousel
+        setSettingVisible(carousel, carousel.isSelected || eligible.size >= 2, editorVendor)
         sourceLabel.text = when (vendor) {
             UsageVendor.CODEX -> "Codex home folders"
             UsageVendor.CLAUDE -> "Claude (experimental) usage log files or folders"

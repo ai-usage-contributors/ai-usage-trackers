@@ -1,6 +1,6 @@
 # AI Usage Trackers — technical reference
 
-This describes implementation version **1.3.1**.
+This describes implementation version **1.4.0**.
 Source links identify the implementation; external links explain terminology and
 provider contracts. Historical release notes describe earlier behavior, not
 additional current features.
@@ -159,7 +159,7 @@ The plugin logo uses the supplied Lucide-based chart drawing, packaged as
 padding. Explicit blue strokes (`#3574F0` light, `#6EC5FF` dark) avoid relying on
 inherited CSS colors. The ISC notice is bundled in `licenses/lucide-ISC.txt`.
 See [JetBrains logo requirements](https://plugins.jetbrains.com/docs/intellij/plugin-icon-file.html).
-The current plugin version is **1.3.1**.
+The current plugin version is **1.4.0**.
 
 The package includes third-party notices and capture resources, excluding helper
 tests and Python cache files. Windows is the initial validation environment;
@@ -404,6 +404,25 @@ selection, time zone and historical records are preserved. Without a usable
 boundary, the tracker keeps its normal daily total and explains the fallback
 in its period details. The saved choice is retained if the period changes.
 
+Calendar and legacy repeating trackers that include their current period and
+elapsed trackers ending at `Now` normally use their own boundaries. With
+**Reset current trackers with allowance** on, they count only usage on or after
+the latest available weekly or five-hour reset for their selected account and
+`quota pool`. The plugin intersects the resolved intervals with this cutoff,
+retaining calendar, zone and day selection rules. Explicit ranges, completed
+calendar or repeating periods, elapsed trackers ending at a calendar boundary,
+and provider-aligned trackers keep their configured period semantics.
+
+The cutoff uses supported quota observations available at evaluation time.
+The tracker recognizes a reported deadline once it passes, a new window start
+inferred from a restarted timer, or the first reading showing a positive-to-zero
+drop before the unchanged deadline within the selected observation scope.
+A drop to a nonzero percentage with the same deadline does not establish a
+reset. A manual reset that leaves no detectable change in the readings cannot
+move the cutoff. The setting affects totals and derived shares in every view
+without changing stored usage or quota observations. Coloring has no effect on
+the calculation.
+
 A blank zone follows the system zone provider on each evaluation. Calendar
 boundaries follow DST; Java local-time conversion shifts gap times forward and
 chooses the earlier offset for overlaps. Minute/hour arithmetic follows the
@@ -449,6 +468,12 @@ with a stable scope tie-break. Pinned scopes and explicit tracker pool IDs do no
 fall back to another pool when missing. Percentages are never summed across
 sources; percentage/reset come from the same observation. Observations after the
 completed collection/evaluation cutoff are excluded.
+
+**Use account setting** inherits the account's source selection. The tracker
+editor hides **Quota pool** when that selection resolves to the only eligible
+pool ID for the tracker's window. It checks the five-hour window for a
+five-hour reset tracker and the weekly window otherwise. A saved override that
+selects a different reading or has no matching reading stays visible.
 
 An observation is stale when over **15 minutes** old, or its provider observation
 age is unknown. Callback acquisition time does not establish backend freshness;
@@ -561,6 +586,8 @@ width, focus scrolls controls into view, and the unit scroll increment is 24
 logical pixels. Full-width bordered categories have bold titles, collapse
 toggles, and a borderless context-help icon. **Period details** starts collapsed;
 other categories start expanded. Expansion is retained while Settings is open.
+Component and prefix edits refresh the widget preview independently of Period
+details. Background detail text updates leave caret scrolling to the user.
 
 The help icon toggles a third column: label, control, explanation. Nested
 categories have independent help scope. Labels and nested editable controls
@@ -577,22 +604,59 @@ drafts on **Cancel**, with the local preview-pin exception below.
 
 | Tab / categories | Elements and composition |
 | --- | --- |
-| **General — Displayed usage** | **Displayed vendor**, **Multi-vendor carousel**, vendor inclusion boxes, motion mode, speed, independent horizontal/vertical intervals, and vertical direction. |
+| **General — Displayed usage** | **Displayed vendor** is hidden for one eligible vendor. **Multi-vendor carousel** is shown when active or when at least two vendors are eligible. An active carousel shows vendor inclusion and applicable motion controls. |
+| **General — Tracker resets** | **Reset current trackers with allowance** defaults off and is stored in local settings. It uses the tracker account and quota pool to resolve reset boundaries. See section 7. |
 | **General — Vendor tracking and widget prefix** | **Configure vendor**, **Track usage**, **Widget prefix**, and **Advanced…**, which opens the same vendor's account/source setup. Editing a vendor is independent of selecting the displayed vendor. |
 | **Trackers — list/editor** | Top toolbar: **Add New**, **Remove**, **Move Up**, **Move Down**, **Duplicate**, and **Sort Trackers** with shortest-first and longest-first choices. Drag handles support reorder. A draggable gray splitter separates the list from the editor. |
-| **Trackers — Period** | Name; explicit account/token dataset and editable quota-pool selector; amount; unit with equivalence-info button; period type; day selection; current-period inclusion; optional weekly reset alignment for one current calendar day; visibility; minute/hour boundary display; time zone; elapsed ending boundary/offset. Legacy schedule summary/conversion appears where applicable. |
-| **Trackers — Status bar / Period details** | Automatic/Fixed/Ribbon placement, hide label, optional weekly and eligible five-hour shares, metric order, and per-metric prefixes. Period details shows background-resolved intervals and totals, up to 20 intervals in long descriptions. |
-| **Trackers — Last request** | Visibility, label, hide label, weekly and five-hour shares, metric order, and per-metric prefixes. |
+| **Trackers — Period** | Explicit account/token dataset and editable quota-pool selector; amount; unit with equivalence-info button; period type; day selection; current-period inclusion; optional weekly reset alignment for one current calendar day; visibility; minute/hour boundary display; time zone; elapsed ending boundary/offset. Legacy schedule summary/conversion appears where applicable. |
+| **Trackers — Status bar / Period details** | Label text, Automatic/Fixed/Ribbon placement, optional label, token count, weekly share and eligible five-hour share, a horizontal Component order strip with an optional legend, and prefixes for enabled, applicable values. Period details shows background-resolved intervals and totals, up to 20 intervals in long descriptions. |
+| **Trackers — Last request** | Visibility, editable label text, weekly and five-hour shares, metric order, and per-metric prefixes. |
 | **Quota — account and plan capabilities** | **Quota account**, vendor-specific **Account quota limits**, and display of limits with an unverified reset schedule. Switching accounts preserves each account's drafts. |
-| **Quota — weekly / five-hour** | Independent percentage visibility, text/hide-label controls, reset visibility/label controls, newest-or-pinned source selectors, and availability warning icons. Unsupported capabilities disable controls; temporary missing/stale data does not erase choices. |
+| **Quota — weekly / five-hour** | Independent percentage and reset visibility, editable labels, newest-or-pinned source selectors, and availability warning icons. Each source row hides when Automatic is the only choice. Saved pins remain editable when their source or capability is unavailable. Unsupported capabilities disable percentage and reset controls. |
 | **Quota — percentage display / token budget estimate** | Independent used/remaining selectors and opt-in illustrative weekly and five-hour budgets. Other reported pools use the weekly selector. |
-| **Appearance — Status bar layout / Ribbon** | Auxiliary metric pinning, observed average/max entry width, configured ribbon width, automatic widening, scroll mode, relevant speed or interval/direction controls, and bulk token percentage display. |
+| **Appearance — Status bar layout / Ribbon** | Auxiliary metric pinning, observed average/max entry width, configured ribbon width, automatic widening, scroll mode, relevant speed or interval/direction controls, and the bulk weekly percentage checkbox for eligible trackers and Last request. |
 | **Appearance — Font / Date and time** | IDE-default or custom font, 8–24 logical-point size, editable date preset/custom pattern, 12/24-hour format, and format sample. |
 | **Appearance — Coloring** | Master switch, weekly quota colors and pacing, separate five-hour tracker colors, eligible tracker goal switches, five palette colors, decimal breakpoints, gradient samples, and palette reset. |
 | **Sources — Additional Codex folders** | Multiline extra homes for the original Codex account, alongside automatic discovery. |
-| **Advanced — Accounts and usage sources** | Vendor, account to edit/display, **Add account**, **Remove account**, alias, vendor-specific source paths with folder/file pickers, capture folder with browse, ownership confirmation, configuration status, default-tracker creation, setup instructions, and helper export to an empty folder. Removal requires reassigning/removing bound trackers and preserves the ledger; the original Codex and last account per vendor are protected. Add is disabled at 32 profiles. |
+| **Advanced — Accounts and usage sources** | Vendor, account to edit/display when there is a choice, **Add account**, **Remove account**, alias, vendor-specific source paths with folder/file pickers, capture folder with browse, ownership confirmation, configuration status, default-tracker creation, setup instructions, and helper export to an empty folder. Removal requires reassigning/removing bound trackers and preserves the ledger; the original Codex and last account per vendor are protected. Add is disabled at 32 profiles. |
+| **Advanced — Tracker layout** | Use expressions with custom separators in the tracker editor. |
 | **Advanced — Tracker limit** | Maximum tracker count. Existing larger lists raise the initial limit to preserve them; lowering it never deletes trackers automatically. |
 | **Advanced — Settings transfer** | Export the selected tracker or all tracker definitions and optional appearance, vendor labels, and carousel settings. Import previews the file and maps accounts before applying to the draft. |
+
+Blank or whitespace-only Label text disables the Label checkbox and suppresses
+the widget label. Entering text again restores the saved checkbox preference.
+Blank Last request, quota percentage, and quota reset labels suppress those
+entries’ labels.
+
+The Component order strip shows checked, applicable components using collected
+values for the selected draft period and account. A dash indicates missing data.
+It shares widget formatting, prefixes, and separators. The grabbed value is
+outlined, and a vertical insertion line marks the drop. Alt+Left and Alt+Right
+move a focused value. The strip scrolls horizontally when needed. Unchecked
+and inapplicable components retain their saved slots when visible values move.
+Component edits refresh the widget preview without moving the Period details caret.
+
+**Show component legend** is enabled by default. It pairs component names and
+order values using theme-aware badges with fixed text identifiers
+(`L`, `T`, `W`, `5h`). This local editor preference applies immediately to all
+trackers in Settings. Advanced mode hides the legend and shows layout references.
+The badges use separate light and dark colors with text identifiers that remain
+distinct in monochrome, following [W3C guidance on using color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color).
+
+A `layout expression` is a sequence of tracker component references and
+separator text. Advanced layouts use `$1`–`$4` in the fixed order Label, tokens,
+weekly percentage, and five-hour percentage, skipping unchecked or inapplicable
+components. Each active reference appears once. Separators keep typed spaces
+and `$$` means a literal dollar sign. Saved separators follow their succeeding
+component. Reordering normally uses a colon after a leading label and a pipe
+between other components. Switching back to advanced restores custom separators.
+See the [layout mockups](docs/tracker-layout-mockup.html).
+Unnamed trackers use their period as the fallback name in settings, usage details,
+and accessibility text. Last request and quota metrics use their standard names
+in accessible text when the labels are blank. Older
+hidden labels open as blank fields and retain their prior names for identification
+until edited. Metric order is shown when at least one configured, supported quota
+share is displayed, including a weekly share enabled by the global setting.
 
 Duration sorting includes hidden trackers and keeps the selected tracker and
 the relative order of ties. It uses configured amounts with nominal 24-hour
@@ -613,7 +677,7 @@ for new schedules.
 | Starter trackers | **Today**, **This week**; visible, calendar, amount 1, all days, include current, system zone. |
 | Tracker limit / amount / end offset | 5, configurable 1–32 / 1–1000 / 0–1000. |
 | Accounts | At most 32 distinct local profiles; IDs match `[A-Za-z0-9_-]{1,80}`. |
-| Account aliases / widget prefixes / quota labels | Alias and labels 1–80 printable characters; prefix may be blank to use vendor name. Prefixes cannot begin with `<html>` (case-insensitive, after trimming). Existing saved values with that marker are quoted in menus; dynamic labels and metric tooltips render literal text. |
+| Account aliases / widget prefixes / quota labels | Aliases require 1–80 printable characters. Quota labels allow up to 80 printable characters, including a blank value. A blank prefix uses the vendor name. Prefixes cannot begin with `<html>` (case-insensitive, after trimming). Existing saved values with that marker are quoted in menus; dynamic labels and metric tooltips render literal text. |
 | Collection | Codex enabled; other vendors disabled. Original Codex source mapping starts confirmed. |
 | Optional metrics | Last request, quota percentages/resets, estimated budgets, and token shares off. Metric order defaults to tokens, weekly share, five-hour share, with blank prefixes. |
 | Appearance | IDE font; `yyyy-MM-dd`; 24-hour clock; coloring enabled, weekly quota colors/pacing off. Date patterns are 1–80 characters and must produce readable output. |
@@ -650,6 +714,14 @@ Fixed/Ribbon overrides this. Auxiliary request/quota/reset metrics can be pinned
 independently. Fixed tracker values keep configured relative order. IntelliJ
 owns placement of the complete status widget; ribbon left-button gestures opt
 out of IDE glass-pane reordering through the public `TopComponent` API.
+
+Fixed metrics, ribbon entries, and chooser buttons measure and draw colored
+text with the same single-line `TextLayout`. Widths include the rendered
+separator where present. Font and display render-context changes invalidate
+the measurement. The vendor row gives up ribbon width first, then fixed
+metric width, and reserves space for the Info toggle while it fits. A value
+that exceeds its button width is ellipsized and keeps its full accessible name
+and tooltip.
 
 Counts use K/M/B suffixes and at most one decimal, half-up rounded with trailing
 zeros removed. Usage Info shows exact integer counts plus millions to two
@@ -813,7 +885,12 @@ priority when clicking that shared button.
 uses UTF-8 JSON with format identifier `codex-usage-trackers`. The configuration
 format version is independent of plugin, database, and parser versions.
 The suggested filename is `ai-usage-trackers.json`. Imports accept formats v11
-through v15. Exports use v15 for provider reset-aligned five-hour trackers.
+through v17. Exports use v17 for new tracker layouts or the advanced editor
+preference. Older files preserve their saved label and metric order. When
+loading legacy settings or importing legacy appearance, the old global weekly
+switch is converted to individual eligible selections. Exports use v16 when
+a tracker has a blank name, or v15 for provider
+reset-aligned five-hour trackers.
 Exports use v14 when included appearance settings turn off separate five-hour
 tracker coloring, or v13 when a tracker enables five-hour shares or customizes
 metric order or prefixes. Otherwise, exports use v12 for daily weekly reset
@@ -879,6 +956,32 @@ exact installed-artifact identity and individual subvariants were not independen
   by synthetic headless tests alone.
 
 ### 12.2 Development checks and evidence
+
+The [1.4.0 testing record](docs/native-ui-testing.txt) identifies the signed
+candidate and records the owner's acceptance of the allowance-reset option
+(N23). Controlled reset and mixed-DPI checks (N22) are pending. The record
+also retains the owner's earlier scroll-fix confirmation and the evidence
+for the horizontal tracker layout (N21).
+
+The signed **1.3.4** candidate passed 291 Gradle tests, packaging and
+configuration checks, IntelliJ inspections, SonarQube analysis, IDEA 2026.3
+compatibility verification and archive signature verification. Native scenario
+N20 is pending. The [testing record](docs/native-ui-testing.txt) identifies
+the signed archive and its earlier development build.
+
+The signed **1.3.3** candidate passed 289 Gradle tests, packaging and
+configuration checks, IntelliJ inspections, SonarQube analysis, IDEA 2026.3
+compatibility verification and archive signature verification. Native scenarios
+N18 and N19 are pending. The [testing record](docs/native-ui-testing.txt)
+identifies the release artifact and the earlier development build.
+
+The signed **1.3.2** candidate passed 285 Gradle tests, packaging and
+configuration checks, IntelliJ inspections, SonarQube analysis, IDEA 2026.3
+compatibility verification and archive signature verification. The owner
+confirmed the hidden-row path on the pre-release build. The visible-row path and
+native acceptance of the signed candidate remain pending. The
+[testing record](docs/native-ui-testing.txt) identifies both archive hashes and
+the scope of the owner observation.
 
 The final signed **1.3.1** candidate removes the weekly-format sentence from
 its release note. It passed 284 tests, packaging/configuration verification,
@@ -1056,6 +1159,10 @@ is recorded in `agent-logs/display-label-final-validation.log`.
 
 | Plugin version | Principal change |
 | --- | --- |
+| 1.4.0 | Optional tracker components, horizontal ordering with collected values and a component legend, advanced layouts with custom separators, bulk weekly share selection, portable v17, single-line colored status text for mixed-DPI displays, and optional allowance resets for current trackers. |
+| 1.3.4 | Replace the remaining Hide label checkboxes with blank percentage and reset label fields for weekly and five-hour quotas. |
+| 1.3.3 | Hide five settings when they offer no meaningful choice. Blank tracker and Last request labels suppress status-bar labels. Portable v16 supports blank tracker names. |
+| 1.3.2 | Hide the redundant tracker quota-pool selector and rename the inherited option to **Use account setting**. |
 | 1.3.1 | Omit days from the five-hour reset countdown; preserve the weekly reset format. |
 | 1.3.0 | Clearer wording for warnings, Log Integrity findings, tooltips, and settings. Marketplace What's New links to this complete history. |
 | 1.2.0 | Provider reset-aligned five-hour trackers, five-hour quota shares and estimates, metric ordering and prefixes, independent tracker share coloring, reset-paced standalone colors, duration sorting, portable v13–v15 settings transfer in Advanced, and user-initiated consent review in place of the startup dialog. |

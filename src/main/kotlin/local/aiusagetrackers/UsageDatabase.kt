@@ -503,6 +503,8 @@ class UsageDatabase private constructor(readOnly: Boolean, private val connectio
         now: Instant,
         zone: ZoneId,
         options: AnalyticsDisplayOptions = AnalyticsDisplayOptions(),
+        resetTrackersAtAllowanceReset: Boolean = false,
+        collectedQuotas: UsageSnapshot? = null,
         checkCancelled: () -> Unit = {}
     ): TrackerResult {
         val windowMinutes = definition.mode.resetWindowMinutes
@@ -535,7 +537,10 @@ class UsageDatabase private constructor(readOnly: Boolean, private val connectio
         val effectivePeriod = if (definition.resetDailyAtWeeklyReset && definition.supportsDailyWeeklyReset()) {
             alignDailyPeriod(definition, period, now, options)
         } else period
-        return evaluateResolved(definition, effectivePeriod, now, checkCancelled)
+        val allowancePeriod = if (resetTrackersAtAllowanceReset && definition.supportsAllowanceReset()) {
+            alignAllowancePeriod(definition, effectivePeriod, now, options, collectedQuotas)
+        } else effectivePeriod
+        return evaluateResolved(definition, allowancePeriod, now, checkCancelled)
     }
 
     private fun resolveResetWindow(
@@ -543,18 +548,46 @@ class UsageDatabase private constructor(readOnly: Boolean, private val connectio
         now: Instant,
         options: AnalyticsDisplayOptions,
         windowMinutes: Int,
-    ): ResetWindow? {
-        val collected = collection()
-        val snapshot = UsageSnapshot(
-            collection = collected,
-            analytics = analytics(collected.lastCompleted ?: now),
+    ): ResetWindow? = ResetWindowResolver.resolve(
+        QuotaPresentation.select(
+            QuotaPresentation.forPool(quotaSnapshot(now), definition.quotaPoolId), quotaOptions(definition, options), windowMinutes
+        ).reading,
+        now, windowMinutes
+    )
+
+    private fun quotaSnapshot(now: Instant): UsageSnapshot {
+        val lastCompleted = meta("last_scan")?.let(Instant::parse)
+        return UsageSnapshot(
+            collection = CollectionSnapshot(lastCompleted = lastCompleted),
+            analytics = analytics(minOf(lastCompleted ?: now, now)),
             evaluatedAt = now
         )
-        val scopeOptions = if (definition.quotaPoolId.isBlank()) options else options.copy(quotaScope = "", fiveHourScope = "")
-        val reading = QuotaPresentation.select(
-            QuotaPresentation.forPool(snapshot, definition.quotaPoolId), scopeOptions, windowMinutes
-        ).reading
-        return ResetWindowResolver.resolve(reading, now, windowMinutes)
+    }
+
+    private fun quotaOptions(definition: TrackerDefinition, options: AnalyticsDisplayOptions): AnalyticsDisplayOptions =
+        if (definition.quotaPoolId.isBlank()) options else options.copy(quotaScope = "", fiveHourScope = "")
+
+    private fun alignAllowancePeriod(
+        definition: TrackerDefinition,
+        period: ResolvedPeriod,
+        now: Instant,
+        options: AnalyticsDisplayOptions,
+        collectedQuotas: UsageSnapshot?,
+    ): ResolvedPeriod {
+        val capabilities = options.capabilities()
+        val windows = listOf(10080, 300).filter { QuotaEligibility.resetAligned(capabilities, it) }
+        if (windows.isEmpty()) return period
+        val snapshot = QuotaPresentation.forPool(collectedQuotas ?: quotaSnapshot(now), definition.quotaPoolId)
+        val scopedOptions = quotaOptions(definition, options)
+        val reset = windows.mapNotNull { minutes ->
+            val reading = QuotaPresentation.select(snapshot, scopedOptions, minutes).reading
+            ResetWindowResolver.allowanceStart(reading, now, minutes)
+        }.maxOrNull() ?: return period
+        val intervals = period.intervals.mapNotNull { interval ->
+            interval.takeIf { it.end >= reset }?.let { it.copy(start = maxOf(it.start, reset)) }
+        }
+        if (intervals == period.intervals) return period
+        return period.copy(intervals = intervals, issues = period.issues + "Counts usage since the latest selected allowance reset")
     }
 
     private fun alignDailyPeriod(

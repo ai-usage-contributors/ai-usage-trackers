@@ -145,13 +145,13 @@ class QuotaGradientTest {
         assertFalse(WidgetAppearance.usesHtml(value(DisplayPreferences(coloringEnabled = false))))
 
         val button = RibbonValueButton(value, javax.swing.JLabel().font, Color.BLACK, false) {}
-        val metrics = button.getFontMetrics(button.font)
-        val visible = value.displayText().substringBefore("<5h>") + "<5"
-        button.render(maximum = metrics.stringWidth("$visible…") + button.insets.left + button.insets.right)
-        assertTrue("<font color=\"#FFA500\">&lt;5</font>" in button.text)
-        assertTrue("<font color=\"#123456\">…</font>" in button.text)
-        button.render(maximum = 10)
-        assertFalse("#FFA500" in button.text)
+        button.setSize(button.measuredWidth() - 10, button.preferredSize.height)
+        val line = button.visibleLine()
+        assertTrue(line.text.startsWith(value.displayText().substringBefore("<5h>")))
+        assertTrue(line.text.endsWith("…"))
+        assertTrue(line.width <= button.width - button.insets.left - button.insets.right)
+        button.setSize(button.insets.left + button.insets.right, button.height)
+        assertEquals("", button.visibleLine().text)
     }
 
     @Test fun separateFiveHourColorsDefaultOnAndPersistWhenDisabled() {

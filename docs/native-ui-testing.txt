@@ -1,5 +1,290 @@
 NATIVE UI TESTING RECORD - GIVEN / WHEN / THEN
-Maintained: 2026-12-01 | Current candidate: 1.3.1
+Maintained: 2026-12-03 | Current candidate: 1.4.0
+
+1.4.0 CANDIDATE — ALLOWANCE RESET FOR CURRENT TRACKERS (N23)
+
+Given current trackers on a supported quota scheme and the General setting
+enabled, when a scheduled or observable early reset occurs, then affected
+totals count usage from the latest selected reset. Historical ranges and quota
+pool selection retain their configured behavior.
+
+Status: USER-TESTED (2026-12-03). The owner requested that the new option be
+recorded as user tested. The installed archive hash, IDE build, environment,
+and individual reset variants were not supplied. Controlled N23 coverage
+remains pending.
+
+1.4.0 SIGNED CANDIDATE — RELEASE PACKAGE (2026-12-03)
+
+Source: working tree based on 7f426e51c3f119495ebbb3d7b013f1b7d590bdc8,
+including the allowance-reset option, mixed-DPI fix and updated release notes.
+Unsigned ai-usage-trackers-1.4.0.zip SHA256:
+99390FBA8863D8F54077AB57F4D099B0675B5FEBE7BB20E024443FD145045159
+Signed ai-usage-trackers-1.4.0-signed.zip SHA256:
+EACB0EBAF398C84E62B7BAE92D3C5D4BE19C2093F8681C92FC7376D637C6D94B
+Release certificate SHA256:
+88D9C478B7F5A1508AFF1D3CB340AB2C5DE4DF878C77A2C6D4C647DCDF632263
+
+The implementation passed 308 Gradle tests and IntelliJ inspections. The
+final package passed the configuration check and plugin XML inspection.
+Plugin Verifier 1.411 reported Compatible with IntelliJ IDEA 2026.3
+(IU-263.7307.200). ZIP Signer 0.1.45 verified the signature against the existing
+release certificate. All five ZIP payload entries match the unsigned archive
+byte for byte. The packaged descriptor identifies 1.4.0 and includes its
+release notes. SonarQube analysis for the implementation could not complete.
+
+1.4.0 CANDIDATE — MIXED-DPI STATUS WIDGET (N22)
+
+Given Windows displays at different scales including 150% and colored status
+values, when the IDE moves between displays or the status bar narrows, then
+values stay on one line and constrained values shorten with an ellipsis.
+The Info button remains reachable whenever there is room for it.
+
+Status: PENDING. No native execution on this candidate. The original issue
+was observed by the owner at 150% and returned when coloring was re-enabled.
+
+1.4.0 CANDIDATE — COMPONENT LEGEND (N21)
+
+Given Component order is visible, when Show component legend is enabled,
+then each displayed value and its matching checkbox have the same colored
+text badge. When the user reorders a value, its badge follows the component.
+When the legend is disabled, both sets of badges disappear and the widget
+preview keeps its text and order. The N21 plan includes theme, monochrome,
+narrow-pane, and preference persistence checks.
+
+Candidate source: working tree based on 7f426e5, with the component legend.
+ai-usage-trackers-1.4.0.zip SHA256:
+11349EA0810701CDFC99C9DDA854C87E0D90A63BB3A724CA5B215A95DF3B9955
+Automated on 2026-12-03: 302 tests passed, including legacy settings XML and
+legend persistence. Packaging, configuration, and IntelliJ inspections passed.
+Plugin Verifier 1.411 reported Compatible with IntelliJ IDEA 2026.3
+(IU-263.7307.200).
+SonarQube coverage was waived for this session by the owner.
+
+Observed: native acceptance for the legend is pending.
+
+1.4.0 CANDIDATE — HORIZONTAL COMPONENT ORDER (N21)
+
+Given a selected tracker, when the user ticks components, then the horizontal
+order row shows the checked, applicable collected values. Given multiple
+values, when the user drags a value or uses Alt+Left or Alt+Right, then the draft
+order and widget preview follow the move. Given a blank label, when the user
+enters text, then the Label checkbox becomes available and restores its prior
+selection. Advanced mode uses the layout expression. The N21 plan specifies
+overflow, cancellation, scroll anchoring, and persistence cases.
+
+Candidate source: working tree based on 7f426e5, with the horizontal component
+order and Label text changes.
+ai-usage-trackers-1.4.0.zip SHA256:
+CD2049F8B1479D4050664AC6480E13AC54AD240CA7E6878AC08FFDB94F5F94CB
+Automated on 2026-12-03: 301 tests, packaging, configuration, and IntelliJ
+inspections passed. Plugin Verifier 1.411 reported Compatible with IntelliJ
+IDEA 2026.3 (IU-263.7307.200). The local SonarQube tool returned an analysis
+request error on retries, so its scan is pending.
+
+Observed: the owner said the redesigned settings looked good and requested
+a legend to improve component identification. Detailed N21 observations for
+this candidate were unspecified. The scroll result below applies to the
+earlier archive.
+
+1.4.0 CANDIDATE — PERIOD DETAILS SCROLL FIX (N21)
+
+Given Period details is expanded below the viewport, when the user toggles a
+tracker component, then the widget preview updates and the viewport stays on
+the component controls. Background period results update the details text
+without moving its caret. N21 covers pinned and unpinned previews and several
+settings heights.
+
+Candidate source: working tree based on 7f426e5, with the scroll fix.
+ai-usage-trackers-1.4.0-scroll-fix.zip SHA256:
+5D4AA15E139C2CA739182377CF52984DE71D58CE70E5B672E061FF0726048C4C
+Automated: 299 tests passed. Packaging, configuration, and IntelliJ inspections
+passed. Plugin Verifier 1.411 reported Compatible with IntelliJ IDEA 2026.3
+(IU-263.7307.200) on 2026-12-03. The local SonarQube tool returned an analysis
+request error on retry, so its scan is pending.
+
+Observed: the owner confirmed the scroll fix works. The exact retest
+configuration and interaction variants were unspecified. The prior report
+covered reproduction with the preview pinned and unpinned at several heights.
+
+1.4.0 CANDIDATE — COMPONENT DRAG FEEDBACK (N21)
+
+Given the tracker components are in standard mode, when the user presses and
+drags a handle, then the grabbed row is outlined and an insertion line shows
+the drop gap. Releasing at that line commits the indicated order. Releasing
+outside the list clears both indicators and preserves the order. The prefix
+fields retain their original labels.
+
+Candidate source: working tree based on 7f426e5, with the drag feedback follow-up.
+Previously promoted as ai-usage-trackers-1.4.0.zip. SHA256:
+158F8D6E7E2A168BDB5D907AA83893310EAFF78C98D1F3A3E5DF0209CC8AFEDF
+Automated: 298 tests passed. Packaging, configuration, IntelliJ inspections and
+SonarQube analysis passed. Plugin Verifier 1.411 reported Compatible with
+IntelliJ IDEA 2026.3 (IU-263.7307.200) on 2026-12-03.
+
+Comparison: 1.4.0 original Swing TransferHandler implementation rebuilt in an
+isolated working-tree copy. This rebuild has its own hash.
+Removed comparison archive ai-usage-trackers-1.4.0-original-drag.zip. SHA256:
+719C433D1469567B8CE8B6FD1CD51D6055039E30BE893964E8DBA1A2B46B911C
+Automated: 296 tests passed. Packaging and configuration checks passed.
+Plugin Verifier 1.411 reported Compatible with IDEA 2026.3 (IU-263.7307.200)
+on 2026-12-03.
+
+Owner report (2026-12-03): tested both drag implementations and selected the
+feedback build. Toggling a component scrolled to Period details when that
+section was below the viewport. The owner reproduced this at different
+settings heights with the preview pinned and unpinned. No further native
+scenario results were reported.
+
+1.4.0 CANDIDATE — TRACKER SETTINGS FOLLOW-UP (N21)
+
+Given the tracker settings are open, when the user drags a component handle
+onto another row, then the order and preview update. Status bar contains
+Tracker name and the text fields for enabled values. The category help shows
+the Layout explanation when advanced mode is enabled. See N21 for the native
+mouse, narrow-width help and persistence cases.
+
+Candidate source: working tree based on 7f426e5, with the settings follow-up.
+Built as ai-usage-trackers-1.4.0-settings-follow-up.zip. SHA256:
+8803FDB06E266F3331C15793003C27BA5826544B8D03E172880ADC2DF0C71D18
+
+Automated: 298 tests passed with zero failures, errors or skips. Packaging,
+configuration checks, IntelliJ inspections and SonarQube analysis passed.
+Plugin Verifier 1.411 reported Compatible with IntelliJ IDEA 2026.3
+(IU-263.7307.200).
+
+Observed: pending native execution.
+
+1.4.0 EARLIER CANDIDATE — TRACKER LAYOUT (N21)
+
+Given an eligible two-hour tracker and a daily tracker, when the user changes
+components, drag order, advanced expressions and the global weekly checkbox,
+then the preview and saved status entries reflect the individual settings and
+the five-hour row appears only for eligible trackers. Scope also includes
+upgrade, v17 transfer, keyboard reorder, and accessible help. See N21 in the
+test plan.
+
+Candidate source: working tree based on 7f426e5, including the 1.4.0 changes.
+Unsigned ai-usage-trackers-1.4.0.zip SHA256:
+E3043EDC2ACA767982BF4E0AECB29726B247B9E2209B9476DBD6273AA0293F0D
+
+Automated: 296 tests passed with zero failures, errors or skips. Packaging,
+configuration checks, IntelliJ inspections and SonarQube analysis passed.
+Plugin Verifier 1.411 reported Compatible with IntelliJ IDEA 2026.3
+(IU-263.7307.200).
+
+Observed: pending native execution. IDE build, OS, display/input environment
+and fixture evidence are pending execution.
+
+1.3.4 SIGNED CANDIDATE — QUOTA LABELS (N20) (2026-12-02)
+
+Source: 7f426e51c3f119495ebbb3d7b013f1b7d590bdc8 plus the local release changes.
+SHA256 of the Git binary diff for build.gradle.kts, src/main and src/test:
+F42D12CBAC31012ED29495D422D78C50D672A4A5E38B0229C5F2C03A57BDC09E
+Unsigned ai-usage-trackers-1.3.4.zip SHA256:
+4293595FE93CEB45541DF23330458DCBE24F3B762F2B0A6E975A0675C27984AB
+Signed ai-usage-trackers-1.3.4-signed.zip SHA256:
+803FA21B0FFBF8C9CC57F1FE3871C78B455634673263A01F9A89CFE2808EE934
+Release certificate SHA256:
+88D9C478B7F5A1508AFF1D3CB340AB2C5DE4DF878C77A2C6D4C647DCDF632263
+Automated: 291 tests passed with zero failures, errors or skips. Packaging and
+configuration checks passed. IntelliJ inspections and SonarQube reported no
+findings. Plugin Verifier 1.411 reported Compatible with IntelliJ IDEA 2026.3
+(IU-263.7307.200). Marketplace ZIP Signer 0.1.45 signed the verified build and
+verified the resulting signature. All five ZIP payload entries match the unsigned
+archive. The packaged descriptor identifies 1.3.4 and includes its release notes.
+
+Development validation (2026-12-02): build/validation/quota-labels/ai-usage-trackers-1.3.3.zip
+SHA256: 4BEFAFF5137572817162051B90C9EF8847DB1318F66978C0AE2FE6B1D1625838
+Automated: 291 tests passed, with zero failures, errors or skips.
+Packaging and configuration checks passed. IntelliJ inspections and SonarQube
+reported no findings. Plugin Verifier 1.411 reported Compatible with IntelliJ
+IDEA 2026.3 (IU-263.7307.200).
+
+Given: Weekly and five-hour percentage/reset labels with legacy hide settings
+and a second account with different labels.
+When: Switch accounts, edit and clear the four fields, save, reopen and inspect
+the widget, preview, Usage Info and accessibility text.
+Then (planned): Blank fields hide the status-bar labels, values stay visible,
+and the metrics retain identifying names.
+Status: PENDING native execution on the signed 1.3.4 artifact. Native environment and observations pending.
+
+1.3.3 SIGNED CANDIDATE — CONDITIONAL SETTINGS AND BLANK LABELS (N18, N19) (2026-12-02)
+
+Source: 7f426e51c3f119495ebbb3d7b013f1b7d590bdc8 plus the local release changes.
+SHA256 of the Git binary diff for build.gradle.kts, src/main and src/test:
+461CB36E32D63148C2E475090EFF8E54E3523B809B26888D7E28C2B542C2C4FA
+Unsigned ai-usage-trackers-1.3.3.zip SHA256:
+05BE6AB54EA85B1366A85EC3E6C1A5F95DF9E9D0C65BE282CB216909E29273E5
+Signed ai-usage-trackers-1.3.3-signed.zip SHA256:
+1CE5EC5E2082955D8B682333023B4747495042554DE2EFCAEBF1D1C14B65F3A1
+Release certificate SHA256:
+88D9C478B7F5A1508AFF1D3CB340AB2C5DE4DF878C77A2C6D4C647DCDF632263
+Automated: 289 tests passed. Packaging and configuration checks passed.
+IntelliJ inspections and SonarQube reported no findings. Plugin Verifier 1.411
+reported Compatible with IntelliJ IDEA 2026.3 (IU-263.7307.200). Marketplace
+ZIP Signer 0.1.45 signed the verified build and verified the resulting signature.
+All five ZIP payload entries match the unsigned archive. The packaged descriptor
+identifies 1.3.3 and includes its release notes.
+
+Development validation (2026-12-02): ai-usage-trackers-1.3.2.zip in
+build/validation/conditional-settings, SHA256:
+130A2D32F6D701B4ACF0A0D48CED0CEB3456599CDF2344FE3BF542017AF0CA23
+Source: 7f426e51c3f119495ebbb3d7b013f1b7d590bdc8 plus the local development changes.
+SHA256 of the Git binary diff for build.gradle.kts, src/main and src/test:
+BBACB35434B9204667778412BD06E6A9ABCD8DB6610A5F70A4AF706CEFA5E7DE
+Automated: 289 tests passed. Packaging and configuration checks passed.
+IntelliJ inspections and SonarQube reported no findings. Plugin Verifier 1.411
+reported Compatible with IntelliJ IDEA 2026.3 (IU-263.7307.200).
+
+N18
+Given: One eligible vendor and one account, with fixtures for an additional
+vendor and account, quota sources and a saved pin.
+When: Change eligible vendors, accounts, quota sources and share toggles.
+Then (planned): The five settings follow their visibility rules. The active
+carousel, an unavailable pin and the saved metric order remain recoverable.
+Status: PENDING native execution. Native environment and observations pending.
+
+N19
+Given: A profile with named, hidden tracker and Last request labels, plus
+portable tracker fixtures for v15 and v16.
+When: Edit, clear, duplicate, save, reopen, export and import the applicable
+labels and trackers.
+Then (planned): Blank fields suppress the visible label. Settings, Usage Info
+and accessibility retain an appropriate identifying name.
+Status: PENDING native execution. Native environment and observations pending.
+
+1.3.2 SIGNED CANDIDATE — QUOTA POOL SELECTOR (N17) (2026-12-02)
+
+Source: 7f426e51c3f119495ebbb3d7b013f1b7d590bdc8 plus the local release changes.
+SHA256 of the Git binary diff from that revision for build.gradle.kts,
+src/main and src/test:
+45891BAB6208637322722BCD5137B60EDD742BD3CD2776BC5C71F15E8FDC9824
+Unsigned ai-usage-trackers-1.3.2.zip SHA256:
+4A0009E07DB7FCEE6CC8F459FA150C1269D27F5B9C315941DC6F4526BC5E5585
+Signed ai-usage-trackers-1.3.2-signed.zip SHA256:
+9A9D887FB23490C10AB4EE2E1377EAFFFED764C05E804910614E8C5780CC1394
+Release certificate SHA256:
+88D9C478B7F5A1508AFF1D3CB340AB2C5DE4DF878C77A2C6D4C647DCDF632263
+Automated: 285 Gradle tests passed, zero failures or errors. Packaging,
+configuration checks and Plugin Verifier 1.411 passed on IDEA 2026.3
+(IU-263.7307.200). IntelliJ inspections and SonarQube reported no findings.
+Marketplace ZIP Signer 0.1.45 signed the verified build and verified the
+resulting signature. All five ZIP payload entries match the unsigned archive.
+The packaged descriptor identifies version 1.3.2 and includes its release notes.
+
+Given: Synthetic Codex quota reports for one weekly and two five-hour pools,
+plus a saved tracker whose explicit pool is missing.
+When: Open the tracker editor, switch windows, inspect the saved override, and
+collect an additional weekly pool while the editor is open.
+Then (planned): The row is hidden when inheritance selects the only eligible
+pool and is shown when a choice or repair is available. The visible default label
+is Use account setting.
+Owner report (2026-12-02): the Quota pool row was hidden on the owner's account
+in the updated pre-release build. Hidden-row path: USER-PASS for that build.
+Exact installed version, artifact hash, IDE build, OS/display details and quota
+fixture were not supplied. The owner had no account scenario to verify the
+visible-row path. That path and controlled native acceptance of the signed 1.3.2
+artifact are PENDING.
 
 1.3.1 FINAL SIGNED CANDIDATE — SHORTENED RELEASE NOTE (2026-12-01)
 
@@ -24,6 +309,85 @@ Evidence: 1.3.1-final-notes-validation.log and
 1.3.1-final-signature-verification.log in the external agent log directory.
 Native execution: NOT RUN on this rebuilt candidate. Earlier owner reports
 below remain historical; their passes are not transferred to this artifact.
+
+1.3.1 CONTROLLED NATIVE RUN — LAUNCH CHECKPOINT (2026-12-01)
+
+Candidate: final signed 1.3.1 ZIP above, SHA256 checked before unpacking into
+the isolated plugin directory. Source: final signed source snapshot above.
+Environment: Windows build 26300, IDEA 2026.3 / IU-263.7307.200. Started at
+18:24 +01:00. Display geometry, scaling and input setup await confirmation.
+Fixture: disposable Native-131-Java project and isolated empty Codex home.
+Evidence: idea.log in the external agent-log directory for this run.
+
+N09 setup observation: the IDE log confirmed custom plugin 1.3.1 loaded.
+The first visible modal was IntelliJ IDEA's own Data Sharing prompt. The
+isolated configuration contained no SQLite usage database at this checkpoint.
+The unattended Java SDK setup variant still needs execution after first-run
+IDE setup and window-position confirmation. N09 scenario status: NOT RUN.
+N14 and the remaining controlled scenarios: NOT RUN.
+A01 screen-reader variant: deferred by owner because no reader is installed.
+Keyboard and tooltip variants remain in the controlled run scope.
+
+Historical Marketplace evidence: the 1.3.0 page shows Approved and a
+successful installed-plugin IDE run on IDEA 2026.3.1 EAP (263.8311.30),
+dated 2026-11-26, with no issues reported. The 1.3.1 Marketplace check
+remains pending for this artifact.
+https://plugins.jetbrains.com/plugin/36188-ai-usage-trackers/edit/versions/stable/1228946
+
+CONTROLLED NATIVE RUN — FIRST TEST SEGMENT (2026-12-01, 18:30–18:44 +01:00)
+
+Environment: same signed 1.3.1 ZIP and IU-263.7307.200 session as above.
+The owner confirmed the window position. Captured project window 1850×963 px,
+Settings dialog 886×693 px, dark theme, mouse input through Computer Use.
+Screen-reader verification is deferred. Zoom and OS scaling were unverified.
+
+N09 — LIMITED. Given the clean Java project, following the owner's one-time
+IDE setup, observed JDK 25 assigned in project settings and the project
+editor available without an automatic plugin agreement dialog. The status-bar
+Review usage agreement button opened the General tab with local usage
+processing unchecked. Read Privacy Policy opened a browser window. The
+destination could not be independently observed because browser app approval
+timed out. The agreement remained unchecked and no usage database existed.
+Added a synthetic Codex fixture with one 123-token request, weekly used 42%,
+and five-hour used 18%; the usage database was still absent at 18:44 while
+agreement was unchecked. Fixture rollout-native-131-n09.jsonl SHA256:
+69EE33D3B5F1E4BB1028699B062AC22D232EE0A41D2203CE849DBA77AEB47862.
+The agreement change requires the owner in the test window. Collection,
+withdrawal, restart, upgrade and other N09 variants remain open.
+
+N14 — LIMITED. Given one week and multiple one-day trackers, including hidden
+copies, both sort directions preserved equal-duration order, selected identity
+and visibility. Apply saved the longest-first order. Reopening confirmed that
+order. Advanced showed both transfer actions. Selected export contained one
+hidden tracker and omitted optional sections; all export contained five
+trackers in saved order and included both optional sections. Both were format
+v11 for the settings used. The selected import preview flagged the duplicate
+and blocked a 6/5 merge. At a draft limit of 6, merge appended it as a sixth
+tracker. Replace previewed 1/5 and produced a one-tracker draft with the
+account unconfigured. Settings Cancel restored the five saved trackers.
+The saved settings XML hash remained unchanged after both cancelled drafts.
+Remaining: broader duration combinations, widget/preview ordering, empty-list
+export, help and accessibility coverage, and the optional import and
+transfer-in-progress variants.
+Export evidence (isolated sandbox transfer directory):
+n14-selected.json SHA256 B5DCFABBF4089349DBAA49E56A669F99AE09BDDDC7F58657CCFDADC3045BE6E3
+n14-all.json SHA256 02927078344431E829C90BD868A534C89931E891D87BC0C4AAD07C73BB15A5E6
+Saved settings SHA256 BC23BCB4A302B06F7E98CA76DA79A4564FC9109F17D0E8EDC319219712C740AC.
+
+CONTROLLED NATIVE RUN — PAUSE CHECKPOINT (2026-12-01, ABOUT 19:02 +01:00)
+
+Windows presented its lock screen on the next window observation. No further
+UI input was sent. The isolated test IDE is still running with the General
+agreement page open. No saved agreement was present at the last disk check.
+Resume after the owner unlocks Windows and confirms the test window is ready.
+The owner must make agreement and withdrawal choices in the isolated IDE.
+Resume N09 with the 123-token fixture and verify the actual collected result.
+
+Prepared, not run: new synthetic multi-vendor fixture folders from the
+repository generator, malformed/duplicate-field/unsupported/oversized
+portable files for T06, and two isolated upgrade profiles with the verified
+signed 1.3.0 ZIP unpacked. The upgrade profiles still need their initial 1.3.0
+runs and setup for the saved-agreement and no-agreement variants.
 
 CURRENT OWNER TESTING UPDATE — N15, N12 AND N13 (2026-12-01)
 

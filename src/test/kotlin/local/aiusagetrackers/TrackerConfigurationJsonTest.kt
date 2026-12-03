@@ -6,6 +6,8 @@ import com.google.gson.JsonParser
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -98,6 +100,26 @@ class TrackerConfigurationJsonTest {
     }
 
     @Test
+    fun unnamedTrackersRequirePortableVersion16AndKeepAnAccessibleDisplayName() {
+        val unnamed = TrackerDefinition(name = "")
+        val legacy = TrackerDefinition(name = "Work tracker", hideLabel = true)
+        val config = TrackerConfiguration(listOf(unnamed, legacy))
+        val root = JsonParser.parseString(TrackerConfigurationJson.encode(config)).asJsonObject
+        assertEquals(16, root.get("version").asInt)
+        val restored = TrackerConfigurationJson.decode(root.toString())
+        assertEquals(listOf("", "Work tracker"), restored.trackers.map { it.name })
+        assertTrue(restored.trackers.last().legacyLabelHidden())
+        assertTrue(restored.duplicateNames(listOf(unnamed)).isEmpty())
+        root.addProperty("version", 15)
+        assertFailsWith<IllegalArgumentException> { TrackerConfigurationJson.decode(root.toString()) }
+
+        val result = TrackerResult(unnamed, ResolvedPeriod(emptyList(), ZoneOffset.UTC), 42)
+        val status = WidgetText.trackerValue(result, Instant.EPOCH)
+        assertEquals("42", status.displayText())
+        assertEquals("1 day tracker: 42", status.accessibleText)
+    }
+
+    @Test
     fun metricOptionsRoundTripInPortableV13AndLocalSettings() {
         val tracker = TrackerDefinition(
             unit = SpanUnit.HOUR, showFiveHourPercentUsed = true,
@@ -167,7 +189,7 @@ class TrackerConfigurationJsonTest {
             assertFailsWith<RuntimeException> { TrackerConfigurationJson.decode(root.toString()) }
         }
         (1..10).forEach { version -> reject { it.addProperty("version", version) } }
-        reject { it.addProperty("version", 16) }
+        reject { it.addProperty("version", 18) }
         reject { it.addProperty("version", "1") }
         reject { it.addProperty("format", "other") }
         reject { it.addProperty("extraHomes", "private path") }

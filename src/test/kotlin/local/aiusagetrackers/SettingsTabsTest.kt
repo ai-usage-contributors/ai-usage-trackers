@@ -1,6 +1,7 @@
 package local.aiusagetrackers
 
 import com.google.gson.JsonParser
+import com.intellij.util.xmlb.XmlSerializer
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneOffset
@@ -42,16 +43,21 @@ class SettingsTabsTest {
     }
 
     @Test
-    fun portableColorSwitchAndLocalPinSurviveWithoutLeakingPinToExports() {
+    fun portableColorSwitchAndLocalEditorPreferencesSurviveASettingsUpdate() {
         val display = DisplayPreferences(coloringEnabled = false)
         val settings = UsageSettings()
+        assertTrue(settings.componentLegendVisible)
         settings.setPreviewPinned(true)
+        settings.setComponentLegendVisible(false)
         settings.update(emptyList(), TrackerDefinition.defaults(), display)
-        val restored = UsageSettings().apply { loadState(settings.state) }
+        val saved = XmlSerializer.serialize(settings.state)
+        val restored = UsageSettings().apply { loadState(XmlSerializer.deserialize(saved, UsageSettings.SettingsState::class.java)) }
         assertTrue(restored.state.previewPinned)
+        assertFalse(restored.componentLegendVisible)
         assertFalse(restored.display.coloringEnabled)
         val encoded = TrackerConfigurationJson.encode(TrackerConfiguration(settings.trackers, display))
         assertFalse("previewPinned" in encoded)
+        assertFalse("componentLegendVisible" in encoded)
         assertEquals(display, TrackerConfigurationJson.decode(encoded).display)
         val legacy = JsonParser.parseString(encoded).asJsonObject
         legacy.addProperty("version", 9)

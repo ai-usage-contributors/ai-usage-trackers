@@ -96,7 +96,7 @@ class StatusValueStyleTest {
 
     @Test
     fun invalidDraftStylesDoNotBreakEitherSettingsPreview() = SwingUtilities.invokeAndWait {
-        TrackerWidgetPreview { _, _ -> }.use {
+        TrackerWidgetPreview { _, _, _ -> }.use {
             it.update(
                 listOf(TrackerDefinition(style = "unfinished")),
                 DisplayPreferences()

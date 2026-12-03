@@ -17,6 +17,16 @@ data class ResetWindow(
 }
 
 object ResetWindowResolver {
+    internal fun allowanceStart(reading: QuotaObservation?, now: Instant, windowMinutes: Int): Instant? {
+        if (reading == null || reading.usage.windowMinutes != windowMinutes || reading.usage.disabled || reading.time > now) return null
+        // A reported deadline can be used once. Later rollovers need fresh evidence.
+        val deadline = reading.usage.resetsAt?.let(Instant::ofEpochSecond) ?: return null
+        if (deadline <= now) return deadline
+        val window = resolve(reading, now, windowMinutes) ?: return null
+        val earlyReset = reading.earlyResetAt?.takeIf { it <= reading.time && it <= now }
+        return maxOf(window.interval.start, earlyReset ?: window.interval.start)
+    }
+
     fun resolve(reading: QuotaObservation?, now: Instant, windowMinutes: Int = 10080): ResetWindow? {
         val label = when (windowMinutes) {
             10080 -> "Weekly"

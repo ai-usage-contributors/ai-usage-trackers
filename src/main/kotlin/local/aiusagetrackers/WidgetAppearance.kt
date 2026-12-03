@@ -19,8 +19,17 @@ object WidgetAppearance {
     /** Only quota-goal colors leave the label neutral; legacy styles retain their existing behavior. */
     fun text(value: StatusValue, theme: Color, prefix: String = ""): String {
         if (!usesHtml(value)) return prefix + value.displayText()
+        return fragments(value, theme, prefix).joinToString("", "<html>", "</html>") { fragment ->
+            fragment.color?.let { colored(fragment.text, it, value.composedTracker) } ?: escape(fragment.text)
+        }
+    }
+
+    internal data class Fragment(val text: String, val color: Color? = null)
+
+    internal fun fragments(value: StatusValue, theme: Color, prefix: String): List<Fragment> {
         val style = StatusValueStyle.forDisplay(value.style)
         val base = style.color(value, theme)
+        if (!usesHtml(value)) return listOf(Fragment(prefix + value.displayText(), base))
         val label = if (value.label.isEmpty() || style.hideLabel) "" else "${value.label}: "
         val neutral = value.palette?.let { UsagePalette.parse(it).neutral } ?: theme
         val ranges = buildList {
@@ -29,23 +38,23 @@ object WidgetAppearance {
                 add((span.start until span.start + span.length) to style.color(value, theme, span.ratio, quotaEnabled = true))
             }
         }
-        return buildString {
-            append("<html>").append(escape(prefix + label))
+        return buildList {
+            add(Fragment(prefix + label))
             var from = 0
             ranges.sortedBy { it.first.first }.forEach { (range, color) ->
                 val end = range.last + 1
-                append(colored(value.text.substring(from, range.first), base))
-                append(colored(value.text.substring(range.first, end), color))
+                add(Fragment(value.text.substring(from, range.first), base))
+                add(Fragment(value.text.substring(range.first, end), color))
                 from = end
             }
-            append(colored(value.text.substring(from), base)).append("</html>")
+            add(Fragment(value.text.substring(from), base))
         }
     }
 
-    private fun colored(text: String, color: Color): String {
+    private fun colored(text: String, color: Color, preserveSpaces: Boolean): String {
         if (text.isEmpty()) return ""
         val hex = "#%06X".format(color.rgb and 0xFFFFFF)
-        return "<font color=\"$hex\">${escape(text)}</font>"
+        return "<font color=\"$hex\">${if (preserveSpaces) escape(text).replace(" ", "&nbsp;") else escape(text)}</font>"
     }
 
     private fun escape(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")

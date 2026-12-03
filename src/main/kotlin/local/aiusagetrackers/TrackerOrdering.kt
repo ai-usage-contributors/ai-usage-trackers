@@ -35,15 +35,16 @@ object TrackerOrdering {
     }
 
     /** The insertion index is a gap in the visible sequence before removing the source. */
-    fun moveVisible(existing: List<TrackerDefinition>, sourceId: String, insertion: Int): List<TrackerDefinition> {
-        val visible = existing.filter { it.visible }.toMutableList()
+    fun moveVisible(existing: List<TrackerDefinition>, sourceId: String, insertion: Int, displayedIds: Set<String>? = null): List<TrackerDefinition> {
+        fun displayed(tracker: TrackerDefinition) = tracker.visible && (displayedIds == null || tracker.id in displayedIds)
+        val visible = existing.filter(::displayed).toMutableList()
         if (existing.map { it.id }.distinct().size != existing.size || insertion !in 0..visible.size) return existing
         val from = visible.indexOfFirst { it.id == sourceId }
         if (from < 0) return existing
         val value = visible.removeAt(from)
         visible.add(if (insertion > from) insertion - 1 else insertion, value)
         var next = 0
-        return existing.map { if (it.visible) visible[next++] else it }
+        return existing.map { if (displayed(it)) visible[next++] else it }
     }
 
     fun insertionIndex(existing: List<TrackerDefinition>, added: TrackerDefinition): Int {

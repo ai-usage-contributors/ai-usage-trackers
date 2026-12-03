@@ -22,7 +22,7 @@ class VendorSettingsTest {
         }
     }
     @Test fun previewUsesThePlanLabelAndCannotInventAnUnsupportedBudget() = SwingUtilities.invokeAndWait {
-        TrackerWidgetPreview { _, _ -> }.use { preview ->
+        TrackerWidgetPreview { _, _, _ -> }.use { preview ->
             preview.update(listOf(TrackerDefinition(showPercentUsed = true, colorByQuotaGoal = true)),
                 DisplayPreferences(weeklyPacing = true, allTokenPercentUsed = true), PlanCapabilities.UNKNOWN, "My Claude")
             fun labels(root: Container): List<javax.swing.JLabel> = root.components.filterIsInstance<javax.swing.JLabel>() +

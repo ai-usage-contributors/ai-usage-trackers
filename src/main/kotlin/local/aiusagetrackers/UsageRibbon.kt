@@ -228,10 +228,11 @@ class UsageRibbon(private val nanoTime: () -> Long = System::nanoTime) : JViewpo
     }
 
     private fun geometry() =
-        entries.distinctBy { it.value.id }.map { RibbonStepLayout.Entry(it.value.id, it.measuredWidth()) }
+        entries.distinctBy { it.value.id }.map {
+            RibbonStepLayout.Entry(it.value.id, it.measuredWidth(), it.measuredWidth("· "))
+        }
 
-    private fun gap(): Int =
-        (entries.firstOrNull()?.let { it.getFontMetrics(it.font).stringWidth("· ") } ?: 0) + JBUI.scale(2)
+    private fun gap(): Int = JBUI.scale(2)
 
     private fun availableWidth(): Int = extentSize.width.takeIf { it > 0 } ?: minOf(requestedWidth(), contentWidth())
     private fun intervalNanos(): Long = (if (vertical) verticalInterval else horizontalInterval) * 1_000_000_000L
@@ -254,7 +255,7 @@ class UsageRibbon(private val nanoTime: () -> Long = System::nanoTime) : JViewpo
     private fun renderEntries() {
         if (view !== content) return
         val width = availableWidth()
-        val stamp = listOf(scrollMode, width, anchor, entries)
+        val stamp = listOf(scrollMode, width, anchor, entries, geometry(), gap())
         if (stamp == layoutStamp) return
         finishTransition()
         layoutStamp = stamp
@@ -272,8 +273,8 @@ class UsageRibbon(private val nanoTime: () -> Long = System::nanoTime) : JViewpo
         row.forEachIndexed { index, entry ->
             val button = entries.first { it.value.id == entry.id }
             val prefix = if (index == 0) "" else "· "
-            button.render(prefix, width)
-            val buttonWidth = minOf(width, entry.width + button.getFontMetrics(button.font).stringWidth(prefix))
+            button.render(prefix)
+            val buttonWidth = minOf(width, button.measuredWidth(prefix))
             if (index > 0) x += JBUI.scale(2)
             button.setBounds(x, 0, buttonWidth, height); button.isVisible = true; x += buttonWidth
         }
@@ -374,8 +375,8 @@ class UsageRibbon(private val nanoTime: () -> Long = System::nanoTime) : JViewpo
     private fun contentWidth(): Int {
         if (view === content) {
             val natural = geometry()
-            val base = natural.sumOf { it.width } + gap() * (natural.size - 1).coerceAtLeast(0)
-            return base + if (scrollMode == RibbonScrollMode.CONTINUOUS) gap() else 0
+            return if (scrollMode == RibbonScrollMode.CONTINUOUS) natural.sumOf { it.followingWidth + gap() }
+            else RibbonStepLayout.width(natural, gap())
         }
         val width = view?.preferredSize?.width ?: 0
         if (scrollMode != RibbonScrollMode.CONTINUOUS) return width

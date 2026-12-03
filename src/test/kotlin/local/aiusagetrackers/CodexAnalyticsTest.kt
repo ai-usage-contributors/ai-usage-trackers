@@ -56,6 +56,38 @@ class CodexAnalyticsTest {
         """{"type":"event_msg","timestamp":"$at","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","secondary":{"used_percent":$percent,"window_minutes":$window,"resets_at":$reset}}}}"""
 
     @Test
+    fun trackerPoolVisibilityUsesTheAccountSelectionAndTheTrackerWindow() {
+        fun observation(bucket: String, minutes: Int, source: String = "local") =
+            QuotaObservation(source, now, QuotaUsage(bucket, 20.0, now.plusSeconds(3600).epochSecond, "primary", minutes))
+        val weekly = observation("codex", 10080)
+        val fiveHour = observation("short", 300)
+        val snapshot = UsageSnapshot(
+            collection = CollectionSnapshot(lastCompleted = now),
+            analytics = UsageAnalytics(quotaObservations = listOf(weekly, weekly.copy(source = "other"), fiveHour)),
+            evaluatedAt = now,
+        )
+        val tracker = TrackerDefinition()
+        val automatic = AnalyticsDisplayOptions()
+
+        assertFalse(trackerPoolSettingVisible(tracker, snapshot, automatic))
+        assertFalse(trackerPoolSettingVisible(tracker.copy(quotaPoolId = "codex"), snapshot, automatic))
+        assertTrue(trackerPoolSettingVisible(tracker.copy(quotaPoolId = "missing"), snapshot, automatic))
+        assertTrue(trackerPoolSettingVisible(tracker, snapshot, automatic.copy(quotaScope = "missing/codex/10080")))
+        val pinned = automatic.copy(quotaScope = "other/codex/10080")
+        val pinToOlderReport = snapshot.copy(analytics = UsageAnalytics(quotaObservations = listOf(
+            weekly, weekly.copy(source = "other", time = now.minusSeconds(60)), fiveHour
+        )))
+        assertFalse(trackerPoolSettingVisible(tracker, pinToOlderReport, pinned))
+        assertTrue(trackerPoolSettingVisible(tracker.copy(quotaPoolId = "codex"), pinToOlderReport, pinned))
+
+        val twoWeeklyPools = snapshot.copy(analytics = UsageAnalytics(quotaObservations =
+            snapshot.analytics.quotaObservations + observation("extra", 10080)))
+        assertTrue(trackerPoolSettingVisible(tracker, twoWeeklyPools, automatic))
+        assertFalse(trackerPoolSettingVisible(tracker.copy(mode = PeriodMode.PROVIDER_FIVE_HOUR), twoWeeklyPools, automatic))
+        assertTrue(trackerPoolSettingVisible(tracker, UsageSnapshot(), automatic))
+    }
+
+    @Test
     fun explicitRequestsPersistAndRepeatedIdentityNeverAdvancesTime() {
         val path = databasePath()
         val source = log(TestLogs.meta(), TestLogs.event(100, before), request("one"), request("one", at = after))

@@ -47,17 +47,23 @@ class SettingsCategory(title: String, content: JComponent, expanded: Boolean = t
             override fun actionPerformed(e: java.awt.event.ActionEvent) { header.doClick() }
         })
         SettingsHelp.attach(header, "Expand or collapse $title settings.")
-        SettingsHelp.attach(helpButton, "Show or hide help beside these settings.")
+        updateHelpTooltip()
         helpButton.accessibleContext.accessibleName = "Help for $title"
         helpButton.margin = JBUI.insets(2)
         helpButton.addActionListener {
             this.content.showHelp(helpButton.isSelected)
+            updateHelpTooltip()
             if (helpButton.isSelected) this.expanded = true
             revalidate(); repaint()
         }
         add(JPanel(BorderLayout()).apply { add(header, BorderLayout.CENTER); add(helpButton, BorderLayout.EAST) }, BorderLayout.NORTH)
         add(this.content, BorderLayout.CENTER)
         this.expanded = expanded
+    }
+
+    private fun updateHelpTooltip() {
+        val action = if (helpButton.isSelected) "Hide" else "Show"
+        SettingsHelp.attach(helpButton, "$action help for ${header.text} settings.")
     }
 }
 
@@ -73,6 +79,7 @@ open class SettingsForm : JPanel(GridBagLayout()) {
             if (component is SettingsCategory) return
             if (component is SettingsForm && component !== this) { component.showHelp(visible); return }
             if (component is SettingHelpCell) {
+                if (visible) component.refresh()
                 component.isVisible = visible && component.control.isVisible
             } else if (component is Container) component.components.forEach(::visit)
         }

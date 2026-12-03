@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Usage Trackers 1.4.0 · Tracker layout mockups</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #17191e;
+      --surface: #21242a;
+      --field: #1b1e24;
+      --line: #3a404b;
+      --text: #ebedf3;
+      --muted: #a9b0c1;
+      --accent: #94b5ff;
+      --active: #2b3c5a;
+      font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--canvas); color: var(--text); }
+    main { max-width: 1330px; margin: auto; padding: 38px 28px 54px; }
+    header { margin-bottom: 24px; }
+    h1 { margin: 0 0 5px; font-size: clamp(24px, 4vw, 36px); letter-spacing: -.025em; }
+    h2 { font-size: 17px; margin: 0; }
+    h3 { font-size: 14px; margin: 0; }
+    p { margin: 0; }
+    .hint { color: var(--muted); font-size: 13px; }
+    .examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    .window { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+    .titlebar { padding: 14px 17px; border-bottom: 1px solid var(--line); }
+    .crumb { color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+    .tracker-window { display: grid; grid-template-columns: 128px minmax(0, 1fr); min-height: 397px; }
+    .tracker-list { border-right: 1px solid var(--line); padding: 13px 8px; background: #1e2127; }
+    .tracker-list ul { list-style: none; margin: 7px 0 0; padding: 0; }
+    .tracker-list h3 { margin-left: 7px; color: var(--muted); font-size: 12px; }
+    .tracker-list li { padding: 5px 7px; border-radius: 5px; font-size: 13px; }
+    .tracker-list [aria-current] { background: var(--active); }
+    .form { padding: 15px 16px; }
+    .form h3 { margin-bottom: 8px; }
+    .form > .hint { margin-bottom: 9px; }
+    .rows { list-style: none; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--field); }
+    .row { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 10px; font-size: 13px; }
+    .row + .row { border-top: 1px solid var(--line); }
+    .row label, .switch { display: inline-flex; gap: 9px; align-items: center; }
+    .row label { flex: 1; }
+    .order { display: flex; align-items: center; gap: 5px; overflow-x: auto; margin: 0; padding: 5px; background: var(--field); border: 1px solid var(--line); border-radius: 6px; white-space: pre; }
+    .value { padding: 3px 8px; border-radius: 3px; background: var(--active); }
+    .value.is-moving { outline: 1px solid var(--accent); }
+    .insertion { flex: 0 0 2px; align-self: stretch; background: var(--accent); }
+    .badge { display: inline-block; flex: 0 0 23px; width: 23px; border-radius: 3px; color: #000; text-align: center; font: bold 11px/16px "Segoe UI", sans-serif; }
+    .badge.label { background: #56b4e9; }
+    .badge.tokens { background: #e69f00; }
+    .badge.weekly { background: #40cea7; }
+    .badge.five-hour { background: #df93bf; }
+    .legend-option { margin-top: 6px; font-size: 13px; }
+    .check { appearance: none; flex: 0 0 15px; width: 15px; height: 15px; padding: 0; margin: 0; display: inline-grid; place-items: center; border: 1px solid #8892a6; border-radius: 3px; background: #191c22; opacity: 1; }
+    .check:checked { background: #a4bef9; border-color: #a4bef9; }
+    .check:checked::after { content: ""; width: 7px; height: 4px; border-left: 2px solid #172238; border-bottom: 2px solid #172238; transform: translateY(-1px) rotate(-45deg); }
+    code, .expression, .sample { font-family: Consolas, "Cascadia Mono", monospace; }
+    .reference { color: var(--muted); min-width: 24px; text-align: right; }
+    .input-group { margin-top: 12px; }
+    .input-group label { display: block; font-size: 13px; margin-bottom: 4px; }
+    .form .label-text { margin: 0 0 12px; }
+    .expression { width: 100%; color: var(--text); background: var(--field); font-size: 14px; border: 1px solid #596272; padding: 7px 9px; border-radius: 5px; }
+    .input-group .hint { margin-top: 4px; }
+    .preview { margin-top: 14px; }
+    .preview figcaption { margin-bottom: 5px; color: var(--muted); font-size: 12px; }
+    figure { margin: 0; }
+    .sample { display: block; background: #181b20; border: 1px solid var(--line); border-radius: 5px; font-size: 13px; padding: 8px 9px; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .vendor { color: var(--muted); }
+    .preferences { grid-column: 1 / -1; }
+    .preference-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .preference-body > div { padding: 14px 17px; }
+    .preference-body > div + div { border-left: 1px solid var(--line); }
+    .preference-body .hint { margin-top: 4px; padding-left: 24px; }
+    .appearance { grid-column: 1 / -1; }
+    .appearance .form { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; }
+    .appearance .form p { margin: 0; }
+    @media (max-width: 1000px) {
+      .tracker-window { grid-template-columns: 1fr; min-height: 0; }
+      .tracker-list { display: none; }
+    }
+    @media (max-width: 720px) {
+      main { padding: 24px 14px 32px; }
+      .examples, .preference-body { grid-template-columns: 1fr; gap: 14px; }
+      .preference-body { gap: 0; }
+      .preference-body > div + div { border-left: 0; border-top: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Tracker layouts</h1>
+      <p class="hint">AI Usage Trackers 1.4.0 · Static design mockups</p>
+    </header>
+
+    <div class="examples">
+      <section class="window preferences" aria-labelledby="preference">
+        <div class="titlebar">
+          <p class="crumb">Settings › AI Usage Trackers › Advanced</p>
+          <h2 id="preference">Tracker layout</h2>
+        </div>
+        <div class="preference-body">
+          <div>
+            <label class="switch" title="Use a text layout with custom separators for every tracker."><input class="check" type="checkbox" disabled> Advanced tracker layout</label>
+            <p class="hint">Off · Drag the displayed values to change their order.</p>
+          </div>
+          <div>
+            <label class="switch" title="Use a text layout with custom separators for every tracker."><input class="check" type="checkbox" checked disabled> Advanced tracker layout</label>
+            <p class="hint">On · Type the order and separators for each tracker.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="window" aria-labelledby="basic-title">
+        <div class="titlebar">
+          <p class="crumb">Settings › AI Usage Trackers › Trackers</p>
+          <h2 id="basic-title">Drag to reorder</h2>
+        </div>
+        <div class="tracker-window">
+          <aside class="tracker-list" aria-label="Tracker list">
+            <h3>Trackers</h3>
+            <ul><li>This week</li><li>Today</li><li aria-current="true">Last 2 hours</li></ul>
+          </aside>
+          <div class="form">
+            <div class="input-group label-text">
+              <label>Label text <input class="expression" value="Last 2 hours" readonly></label>
+            </div>
+            <h3>Status bar components</h3>
+            <ul class="rows" aria-label="Components">
+              <li class="row"><span class="badge label" aria-hidden="true">L</span><label title="Show the Label text in the status bar."><input class="check" type="checkbox" disabled> Label</label></li>
+              <li class="row"><span class="badge tokens" aria-hidden="true">T</span><label title="Show the tracker's token count in the status bar."><input class="check" type="checkbox" checked disabled> Usage in tokens</label></li>
+              <li class="row"><span class="badge weekly" aria-hidden="true">W</span><label title="Show this tracker's share of the weekly token budget."><input class="check" type="checkbox" checked disabled> Weekly usage percentage</label></li>
+              <li class="row"><span class="badge five-hour" aria-hidden="true">5h</span><label title="Show this tracker's share of the five-hour token budget."><input class="check" type="checkbox" checked disabled> 5-hour usage percentage</label></li>
+            </ul>
+            <figure class="preview">
+              <figcaption>Component order</figcaption>
+              <output class="order"><span class="insertion" aria-hidden="true"></span><span class="value" title="Usage in tokens"><span class="badge tokens">T</span> 1.2M</span><span>|</span><span class="value" title="Weekly usage percentage"><span class="badge weekly">W</span> 12%</span><span>|</span><span class="value is-moving" title="5-hour usage percentage"><span class="badge five-hour">5h</span> 38%</span></output>
+            </figure>
+            <label class="switch legend-option" title="Match component names and draggable values using colored badges with text."><input class="check" type="checkbox" checked disabled> Show component legend</label>
+            <figure class="preview">
+              <figcaption>Widget preview after release</figcaption>
+              <output class="sample"><span class="vendor">Codex:</span> 38%|1.2M|12%</output>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="window" aria-labelledby="advanced-title">
+        <div class="titlebar">
+          <p class="crumb">Settings › AI Usage Trackers › Trackers</p>
+          <h2 id="advanced-title">Type an advanced layout</h2>
+        </div>
+        <div class="tracker-window">
+          <aside class="tracker-list" aria-label="Tracker list">
+            <h3>Trackers</h3>
+            <ul><li>This week</li><li>Today</li><li aria-current="true">Last 2 hours</li></ul>
+          </aside>
+          <div class="form">
+            <div class="input-group label-text">
+              <label>Label text <input class="expression" value="Last 2 hours" readonly></label>
+            </div>
+            <h3>Status bar components</h3>
+            <p class="hint">Tick the components to show. Use their references below.</p>
+            <ul class="rows" aria-label="Component references">
+              <li class="row"><label title="Show the Label text in the status bar."><input class="check" type="checkbox" disabled> Label</label></li>
+              <li class="row"><label title="Show the tracker's token count in the status bar."><input class="check" type="checkbox" checked disabled aria-describedby="ref-tokens"> Usage in tokens</label><code class="reference" id="ref-tokens">$1</code></li>
+              <li class="row"><label title="Show this tracker's share of the weekly token budget."><input class="check" type="checkbox" checked disabled aria-describedby="ref-weekly"> Weekly usage percentage</label><code class="reference" id="ref-weekly">$2</code></li>
+              <li class="row"><label title="Show this tracker's share of the five-hour token budget."><input class="check" type="checkbox" checked disabled aria-describedby="ref-five"> 5-hour usage percentage</label><code class="reference" id="ref-five">$3</code></li>
+            </ul>
+            <div class="input-group">
+              <label for="advanced-expression" title="Enter each checked component reference once, in display order.">Layout</label>
+              <input class="expression" id="advanced-expression" value="$3, $1|$2" readonly title="Enter each checked component reference once, in display order." aria-describedby="layout-hint">
+              <p class="hint" id="layout-hint">Use each reference once. Spaces and separators appear as typed.</p>
+            </div>
+            <figure class="preview">
+              <figcaption>Widget preview</figcaption>
+              <output class="sample"><span class="vendor">Codex:</span> 38%, 1.2M|12%</output>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="window" aria-labelledby="weekly-title">
+        <div class="titlebar">
+          <p class="crumb">Trackers › Today</p>
+          <h2 id="weekly-title">Weekly percentage only</h2>
+        </div>
+        <div class="form">
+          <div class="input-group label-text">
+            <label>Label text <input class="expression" value="" readonly></label>
+          </div>
+          <ul class="rows" aria-label="Available components for the daily tracker">
+            <li class="row"><label class="hint" title="Enter Label text to make this component available."><input class="check" type="checkbox" disabled> Label</label></li>
+            <li class="row"><label title="Show the tracker's token count in the status bar."><input class="check" type="checkbox" disabled> Usage in tokens</label></li>
+            <li class="row"><label title="Show this tracker's share of the weekly token budget."><input class="check" type="checkbox" checked disabled> Weekly usage percentage</label></li>
+          </ul>
+          <figure class="preview">
+            <figcaption>Component order</figcaption>
+            <output class="order"><span class="value" title="Weekly usage percentage">19%</span></output>
+          </figure>
+          <figure class="preview">
+            <figcaption>Widget preview</figcaption>
+            <output class="sample"><span class="vendor">Codex:</span> 19%</output>
+          </figure>
+        </div>
+      </section>
+
+      <section class="window" aria-labelledby="full-title">
+        <div class="titlebar">
+          <p class="crumb">Trackers › Last 2 hours</p>
+          <h2 id="full-title">All four components</h2>
+        </div>
+        <div class="form">
+          <ul class="rows" aria-label="Component references when all four components are checked">
+            <li class="row"><label title="Show the tracker's name in the status bar."><input class="check" type="checkbox" checked disabled aria-describedby="full-label-ref"> Label</label><code class="reference" id="full-label-ref">$1</code></li>
+            <li class="row"><label title="Show the tracker's token count in the status bar."><input class="check" type="checkbox" checked disabled aria-describedby="full-token-ref"> Usage in tokens</label><code class="reference" id="full-token-ref">$2</code></li>
+            <li class="row"><label title="Show this tracker's share of the weekly token budget."><input class="check" type="checkbox" checked disabled aria-describedby="full-weekly-ref"> Weekly usage percentage</label><code class="reference" id="full-weekly-ref">$3</code></li>
+            <li class="row"><label title="Show this tracker's share of the five-hour token budget."><input class="check" type="checkbox" checked disabled aria-describedby="full-five-ref"> 5-hour usage percentage</label><code class="reference" id="full-five-ref">$4</code></li>
+          </ul>
+          <div class="input-group">
+            <label for="full-expression" title="Enter each checked component reference once, in display order.">Layout</label>
+            <input class="expression" id="full-expression" value="$2|$1|$3/$4" readonly title="Enter each checked component reference once, in display order.">
+          </div>
+          <figure class="preview">
+            <figcaption>Widget preview</figcaption>
+            <output class="sample"><span class="vendor">Codex:</span> 1.2M|Last 2 hours|12%/38%</output>
+          </figure>
+        </div>
+      </section>
+
+      <section class="window appearance" aria-labelledby="appearance-title">
+        <div class="titlebar">
+          <p class="crumb">Settings › AI Usage Trackers › Appearance</p>
+          <h2 id="appearance-title">Weekly usage percentages</h2>
+        </div>
+        <div class="form">
+          <label class="switch" title="Tick every eligible weekly usage percentage checkbox."><input class="check" type="checkbox" disabled> Show weekly percentage for all eligible trackers and Last request</label>
+          <p class="hint">Clearing an individual checkbox clears this checkmark. The other selections stay as they are.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

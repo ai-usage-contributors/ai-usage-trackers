@@ -31,6 +31,25 @@ class QuotaPresentationTest {
     }
 
     @Test
+    fun blankQuotaLabelsSurviveReloadAndKeepAccessibleMetricNames() {
+        val options = AnalyticsDisplayOptions(
+            showQuota = true, showReset = true, showFiveHourQuota = true, showFiveHourReset = true,
+            weeklyQuotaLabel = " ", weeklyResetLabel = "", fiveHourQuotaLabel = "", fiveHourResetLabel = " ",
+        )
+        val state = UsageSettings.SettingsState().apply { analyticsDisplay = options }
+        val persisted = XmlSerializer.deserialize(XmlSerializer.serialize(state), UsageSettings.SettingsState::class.java)
+        val restored = UsageSettings().apply { loadState(persisted) }.analyticsDisplay
+        assertEquals(options.normalized(), restored)
+        val reading = reading("local", 12.0, seconds = -1800)
+        val values = WidgetText.values(snapshot(reading), options = restored)
+            .filter { it.id.startsWith("quota:") || it.id.startsWith("reset:") }
+        assertEquals(listOf(WEEKLY_QUOTA, WEEKLY_RESET, FIVE_HOUR_QUOTA, FIVE_HOUR_RESET), values.map { it.label })
+        assertTrue(values.all { it.displayText() == it.text && it.accessibleText.startsWith("${it.label}: ") })
+        assertEquals(StatusValueState.STALE, values.first().state)
+        assertEquals(StatusValueState.UNAVAILABLE, values.last().state)
+    }
+
+    @Test
     fun legacyPlacementSettingRemainsReadableAndDoesNotReplaceDraftTrackers() {
         val state = XmlSerializer.deserialize(
             Element("state").addContent(
@@ -234,7 +253,10 @@ class QuotaPresentationTest {
         val legacy = XmlSerializer.deserialize(Element("state"), UsageSettings.SettingsState::class.java)
         assertEquals(AnalyticsDisplayOptions(), legacy.analyticsDisplay)
         assertFailsWith<IllegalArgumentException> { AnalyticsDisplayOptions(lastRequestLabel = "bad\nlabel").validate() }
-        assertEquals("Last request", AnalyticsDisplayOptions(lastRequestLabel = "").normalized().lastRequestLabel)
+        val blank = AnalyticsDisplayOptions(lastRequestLabel = " ").normalized()
+        val blankState = UsageSettings.SettingsState().apply { analyticsDisplay = blank }
+        val restoredBlank = XmlSerializer.deserialize(XmlSerializer.serialize(blankState), UsageSettings.SettingsState::class.java)
+        assertEquals("", restoredBlank.analyticsDisplay.lastRequestLabel)
     }
 
     @Test

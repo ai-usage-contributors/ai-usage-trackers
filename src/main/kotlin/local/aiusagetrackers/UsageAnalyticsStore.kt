@@ -14,20 +14,28 @@ internal class UsageAnalyticsStore(private val connection: Connection) {
     private var cachedAt: Instant? = null
     private var nextFuture: Instant? = null
 
-    private fun discontinuity(session: String, usage: QuotaUsage, time: Instant): Boolean = connection.prepareStatement(
+    private data class QuotaContinuity(val discontinuity: Boolean, val earlyResetAt: Instant? = null)
+
+    private fun continuity(session: String, usage: QuotaUsage, time: Instant): QuotaContinuity = connection.prepareStatement(
         """WITH samples AS (
-           SELECT JSON_EXTRACT(data,'$.usedPercent') AS p,
+           SELECT seconds,nanos,JSON_EXTRACT(data,'$.usedPercent') AS p,
              LAG(JSON_EXTRACT(data,'$.usedPercent')) OVER(ORDER BY seconds,nanos,key) AS previous
            FROM analytics WHERE session_key=? AND kind='quota' AND conflict=0
              AND JSON_EXTRACT(data,'$.bucket')=?
              AND COALESCE(JSON_EXTRACT(data,'$.windowMinutes'),10080)=?
              AND JSON_EXTRACT(data,'$.resetsAt')=? AND (seconds,nanos)<=(?,?)
-           ) SELECT 1 FROM samples WHERE p<previous LIMIT 1""".trimIndent()
+           ) SELECT seconds,nanos,(p=0 AND seconds<?) AS restarted
+             FROM samples WHERE p<previous ORDER BY restarted DESC,seconds DESC,nanos DESC LIMIT 1""".trimIndent()
     ).use {
         it.setString(1, session); it.setString(2, usage.bucket); it.setInt(3, usage.windowMinutes)
         if (usage.resetsAt == null) it.setNull(4, java.sql.Types.BIGINT) else it.setLong(4, usage.resetsAt)
         it.setLong(5, time.epochSecond); it.setInt(6, time.nano)
-        it.executeQuery().use { rows -> rows.next() }
+        it.setLong(7, usage.resetsAt ?: Long.MIN_VALUE)
+        it.executeQuery().use { rows ->
+            if (rows.next()) QuotaContinuity(
+                true, if (rows.getBoolean(3)) Instant.ofEpochSecond(rows.getLong(1), rows.getLong(2)) else null
+            ) else QuotaContinuity(false)
+        }
     }
 
     private fun previousReset(session: String, usage: QuotaUsage, time: Instant): Long? = connection.prepareStatement(
@@ -189,10 +197,11 @@ internal class UsageAnalyticsStore(private val connection: Connection) {
                             windowMinutes = 10080
                         ) else usage
                     }
+                    val continuity = continuity(rows.getString(1), usage, time)
                     quotas += QuotaObservation(
                         // A session is an observation scope, never proof that two sources share an account.
                         scopeLabel(rows.getString(1)), time, usage, previousReset(rows.getString(1), usage, time),
-                        discontinuity(rows.getString(1), usage, time)
+                        continuity.discontinuity, continuity.earlyResetAt
                     )
                 }
             }

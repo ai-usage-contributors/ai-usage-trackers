@@ -37,7 +37,7 @@ object WidgetText {
             add(StatusValue("state", "", "loading", state = StatusValueState.LOADING)); return@buildList
         }
         addTrackerValues(snapshot, preferences, options)
-        if (showLastRequest) add(lastRequestValue(snapshot, preferences, options))
+        if (showLastRequest) add(lastRequestValue(snapshot, options))
         for (duration in listOf(10080, 300)) addWindow(snapshot, options, duration)
     }.map { styledValue(it, preferences, options) }
 
@@ -46,6 +46,7 @@ object WidgetText {
         preferences: DisplayPreferences,
         options: AnalyticsDisplayOptions,
     ) {
+        val initialSize = size
         val visible = snapshot.trackers.filter { it.definition.visible }
         when {
             snapshot.collection.homes == 0 && snapshot.storedEvents == 0L -> add(
@@ -57,38 +58,36 @@ object WidgetText {
                 )
             )
 
-            visible.isEmpty() -> add(StatusValue("state", "", "no visible trackers"))
             else -> visible.forEach {
-                add(
-                    trackerValue(
-                        it,
-                        snapshot.evaluatedAt,
-                        preferences,
-                        QuotaMetricPresentation.forTracker(snapshot, options, it.definition),
-                        if (it.definition.showFiveHourPercentUsed && it.definition.supportsFiveHourShare())
-                            QuotaMetricPresentation.forTracker(snapshot, options, it.definition, 300) else null,
-                    )
+                val value = trackerValue(
+                    it,
+                    snapshot.evaluatedAt,
+                    preferences,
+                    QuotaMetricPresentation.forTracker(snapshot, options, it.definition),
+                    if (it.definition.showFiveHourPercentUsed && it.definition.supportsFiveHourShare())
+                        QuotaMetricPresentation.forTracker(snapshot, options, it.definition, 300) else null,
                 )
+                if (value.displayText().isNotEmpty()) add(value)
             }
         }
+        if (size == initialSize) add(StatusValue("state", "", "no visible trackers"))
     }
 
     private fun lastRequestValue(
         snapshot: UsageSnapshot,
-        preferences: DisplayPreferences,
         options: AnalyticsDisplayOptions,
     ): StatusValue {
         val total = snapshot.analytics.lastRequest?.usage?.counters?.total
         return QuotaMetricPresentation.select(snapshot, options).apply(
             StatusValue(
                 "request",
-                options.lastRequestLabel,
+                options.lastRequestLabel.ifBlank { "Last request" },
                 total?.let(::compact) ?: "unavailable",
                 total?.toBigDecimal(),
                 if (total == null) StatusValueState.UNAVAILABLE else StatusValueState.AVAILABLE,
-                options.lastRequestStyle
+                labelStyle(options.lastRequestLabel, options.lastRequestStyle)
             ),
-            preferences.allTokenPercentUsed || options.lastRequestPercentUsed,
+            options.lastRequestPercentUsed,
             layout = options.lastRequestMetricLayout(),
             fiveHour = if (options.lastRequestFiveHourPercentUsed)
                 QuotaMetricPresentation.select(snapshot, options, 300) else null,
@@ -157,14 +156,15 @@ object WidgetText {
             estimate?.takeIf { it.total != null }?.amount(mode)?.let { "|~${compactDecimal(it)}" } ?: "|estimate unavailable"
         } else ""
         val percentText = percent ?: "unavailable"
+        val label = if (weekly) options.weeklyQuotaLabel else options.fiveHourQuotaLabel
         add(
             StatusValue(
                 "quota:$duration",
-                if (weekly) options.weeklyQuotaLabel else options.fiveHourQuotaLabel,
+                quotaLabel(label, weekly, reset = false),
                 percentText + amount,
                 used,
                 if (percent == null) StatusValueState.UNAVAILABLE else state,
-                if (weekly) options.weeklyQuotaStyle else options.fiveHourQuotaStyle,
+                labelStyle(label, if (weekly) options.weeklyQuotaStyle else options.fiveHourQuotaStyle),
                 listOfNotNull(reading.warning(false), estimate?.explanation).joinToString(" "),
                 quotaGoalRatio = pacingGoal?.let { used?.divide(it, MathContext.DECIMAL128) },
                 warnings = listOfNotNull(
@@ -193,26 +193,39 @@ object WidgetText {
             val reset = reading.resetDuration()
             val seconds =
                 reading.reading?.usage?.resetsAt?.let { end -> reading.refreshedAt?.let { end - it.epochSecond } }
+            val label = if (weekly) options.weeklyResetLabel else options.fiveHourResetLabel
             add(
                 StatusValue(
                     "reset:$duration",
-                    if (weekly) options.weeklyResetLabel else options.fiveHourResetLabel,
+                    quotaLabel(label, weekly, reset = true),
                     reset ?: "unavailable",
                     seconds?.toBigDecimal(),
                     if (reset == null) StatusValueState.UNAVAILABLE else state,
-                    if (weekly) options.weeklyResetStyle else options.fiveHourResetStyle,
+                    labelStyle(label, if (weekly) options.weeklyResetStyle else options.fiveHourResetStyle),
                     reading.warning(true).orEmpty()
                 )
             )
         }
     }
 
+    private fun quotaLabel(label: String, weekly: Boolean, reset: Boolean): String = label.ifBlank {
+        when {
+            weekly && reset -> WEEKLY_RESET
+            weekly -> WEEKLY_QUOTA
+            reset -> FIVE_HOUR_RESET
+            else -> FIVE_HOUR_QUOTA
+        }
+    }
+
+    private fun labelStyle(label: String, savedStyle: String): String =
+        if (label.isBlank()) HIDDEN_LABEL_STYLE else savedStyle
+
     private fun styledValue(
         value: StatusValue,
         preferences: DisplayPreferences,
         options: AnalyticsDisplayOptions
     ): StatusValue {
-        val neutralStyle = if (StatusValueStyle.forDisplay(value.style).hideLabel) "|true|" else ""
+        val neutralStyle = if (StatusValueStyle.forDisplay(value.style).hideLabel) HIDDEN_LABEL_STYLE else ""
         return if (value.id.startsWith("quota:")) value.copy(
             style = neutralStyle,
             palette = if (preferences.coloringEnabled) preferences.palette else null,
@@ -240,25 +253,27 @@ object WidgetText {
             "No estimated weekly token budget available."
         ),
         fiveHourMetric: QuotaMetricPresentation? = null,
+        loadingSample: Boolean = false,
     ): StatusValue {
-        val range =
-            if (result.definition.unit in setOf(SpanUnit.MINUTE, SpanUnit.HOUR) && result.definition.showPeriodStart)
-                hourlyRange(result, now, DisplayFormats(preferences))?.let { "$it: " }.orEmpty() else ""
+        val range = trackerPeriodPrefix(result, now, preferences)
         val value = StatusValue(
             result.definition.id,
-            result.definition.name,
-            result.total?.let(::compact) ?: "unavailable",
+            result.definition.displayName(),
+            if (loadingSample) "loading" else result.total?.let(::compact) ?: "unavailable",
             result.total?.toBigDecimal(),
             if (result.total == null) StatusValueState.UNAVAILABLE else StatusValueState.AVAILABLE,
-            if (result.definition.hideLabel || StatusValueStyle.forDisplay(result.definition.style).hideLabel) "|true|" else "",
+            if (result.definition.name.isBlank() || result.definition.legacyLabelHidden()) HIDDEN_LABEL_STYLE else "",
             result.issues.joinToString("; ")
         )
-        val arranged = quotaMetric.tracker(value, result.definition, preferences, fiveHourMetric)
+        val composed = result.definition.usesComposedLayout()
+        val arranged = quotaMetric.tracker(value, result.definition, preferences, fiveHourMetric, if (composed) range else "")
+        val prefix = if (composed) "" else range
+        if (arranged.text.isEmpty()) return arranged
         return arranged.copy(
-            text = range + arranged.text,
-            fiveHourColor = arranged.fiveHourColor?.let { it.copy(start = it.start + range.length) },
-            neutralRanges = if (range.isEmpty()) arranged.neutralRanges else
-                listOf(range.indices) + arranged.neutralRanges.map { (it.first + range.length)..(it.last + range.length) },
+            text = prefix + arranged.text,
+            fiveHourColor = arranged.fiveHourColor?.let { it.copy(start = it.start + prefix.length) },
+            neutralRanges = if (prefix.isEmpty()) arranged.neutralRanges else
+                listOf(prefix.indices) + arranged.neutralRanges.map { (it.first + prefix.length)..(it.last + prefix.length) },
             quotaColorEnabled = preferences.coloringEnabled && arranged.quotaColorEnabled,
             palette = if (preferences.coloringEnabled) preferences.palette else null,
             aboveQuotaMultiplier = preferences.aboveQuotaMultiplier,
@@ -272,6 +287,10 @@ object WidgetText {
         preferences: DisplayPreferences = DisplayPreferences()
     ): String =
         trackerValue(result, now, preferences).displayText()
+
+    internal fun trackerPeriodPrefix(result: TrackerResult, now: Instant, preferences: DisplayPreferences): String =
+        if (result.definition.unit in setOf(SpanUnit.MINUTE, SpanUnit.HOUR) && result.definition.showPeriodStart)
+            hourlyRange(result, now, DisplayFormats(preferences))?.let { "$it: " }.orEmpty() else ""
 
     fun tooltip(snapshot: UsageSnapshot): String =
         if (snapshot.operationalIssues.isNotEmpty() || snapshot.collection.operationalIssues.isNotEmpty() || snapshot.trackers.any { it.issues.isNotEmpty() })
@@ -342,7 +361,7 @@ object PeriodPresentation {
             }M)" else ""
             "$it$millions tokens"
         } ?: "unavailable"
-        append("• ${result.definition.name}: $totalText\n")
+        append("• ${result.definition.displayName()}: $totalText\n")
         if (!result.definition.visible) append("• Hidden from status bar\n")
         result.period.intervals.take(limit).forEach { interval ->
             append("• Period: ${format.dateTime(interval.start, zone, true)} → ")
@@ -448,7 +467,7 @@ object DisclaimersText {
         append("• Collection timestamps use the system local time zone. Period boundaries use each tracker's resolved time zone and show UTC offsets.\n")
         trackers.forEach {
             val resolved = it.zoneId.ifBlank { "$systemZone (system)" }
-            append("• ${it.name} time zone: $resolved\n")
+            append("• ${it.displayName()} time zone: $resolved\n")
         }
         append("\n• Sources: this account's configured local usage logs and sanitized vendor reports. Coverage depends on the supported client/capture path; missing clients are not inferred. No model calls, billing API or collection telemetry.\n")
         append("• Cached input is included. These are locally recorded token totals, not account-wide usage or billing costs. Period totals do not retain separate counter breakdowns; request observations retain reported breakdowns where available.\n")

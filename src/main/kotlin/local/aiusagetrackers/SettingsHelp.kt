@@ -32,13 +32,14 @@ object SettingsHelp {
 
     fun row(label: JComponent, control: JComponent) {
         val name = (label as? JLabel)?.text.orEmpty()
-        val text = control.toolTipText?.takeIf(String::isNotBlank)
+        val text = control.accessibleContext?.accessibleDescription?.takeIf(String::isNotBlank)
+            ?: control.toolTipText?.takeIf(String::isNotBlank)
+            ?: label.accessibleContext?.accessibleDescription?.takeIf(String::isNotBlank)
             ?: label.toolTipText?.takeIf(String::isNotBlank)
             ?: when (name) {
                 "Above goal (×)" -> "Usage multiple where the above-goal color is reached; must exceed 1."
                 "Warning (×)" -> "Usage multiple where the warning color is reached; must exceed Above goal."
                 "Gradient samples" -> "Preview the colors between the configured usage multiples."
-                "Percentage label", "Reset label", "Last request label" -> "Hide the label while keeping the value visible."
                 else -> when (control) {
                     is JCheckBox -> "Choose whether to ${control.text.replaceFirstChar(Char::lowercase)}."
                     else -> "Configure ${name.replaceFirstChar(Char::lowercase)}."
@@ -70,7 +71,7 @@ object SettingsHelp {
         "Confirm usage files" to "Confirm these files belong to this account before collecting usage.",
         "Status" to "Reports whether source mapping is configured. Sources mapped does not prove successful imports or fresh quota data; inspect Usage Info for those results.",
         "Account" to "Choose the account whose usage this tracker counts.",
-        "Quota pool" to "Use this account's specific quota limit for reset-aligned periods and estimates. A missing selected pool stays unavailable. Account default preserves legacy behavior.",
+        "Quota pool" to "Use the account setting or choose a specific quota limit for reset-aligned periods and estimates. A missing selected pool stays unavailable.",
         "Period" to "Calendar uses calendar boundaries and Elapsed uses a rolling duration. Provider modes follow the selected weekly or five-hour quota reset. The five-hour mode requires Amount 5, Unit Hours, and a quota scheme with a fixed five-hour reset.",
         "Time zone" to "Leave blank for the system zone, or use a region such as Europe/Budapest. Calendar boundaries and daylight-saving changes follow this zone.",
         "Placement" to "Automatic pins single-week, single-day and single-hour trackers. Fixed stays outside the inner ribbon; Ribbon places this tracker inside it.",
@@ -122,6 +123,12 @@ class SettingHelpCell(private val label: JComponent, val control: JComponent) : 
         foreground = UIManager.getColor("Label.foreground")
         minimumSize = java.awt.Dimension(80, 0)
         refresh()
+    }
+
+    override fun setBounds(x: Int, y: Int, width: Int, height: Int) {
+        val widthChanged = this.width != width
+        super.setBounds(x, y, width, height)
+        if (widthChanged && isVisible) revalidate()
     }
 
     fun refresh() {

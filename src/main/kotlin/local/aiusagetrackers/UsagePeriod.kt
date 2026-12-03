@@ -81,7 +81,17 @@ data class TrackerDefinition(
     var weeklyPrefix: String = "",
     @get:Property(filter = SkipDefaultValuesSerializationFilters::class)
     var fiveHourPrefix: String = "",
+    @get:Property(filter = SkipDefaultValuesSerializationFilters::class)
+    var showTokenCount: Boolean = true,
+    @get:Property(filter = SkipDefaultValuesSerializationFilters::class)
+    var trackerLayoutOrder: String = "",
+    @get:Property(filter = SkipDefaultValuesSerializationFilters::class)
+    var trackerLayoutSeparators: String = "",
 ) {
+    fun usesComposedLayout(): Boolean = trackerLayoutOrder.isNotEmpty() || trackerLayoutSeparators.isNotEmpty() || !showTokenCount
+
+    fun showsTrackerLabel(): Boolean = !legacyLabelHidden() && name.isNotBlank()
+
     fun metricLayout(): TokenMetricLayout = TokenMetricLayout(metricOrder, tokenPrefix, weeklyPrefix, fiveHourPrefix)
 
     fun hasFiveHourDuration(): Boolean = unit == SpanUnit.HOUR && amount == 5
@@ -107,11 +117,24 @@ data class TrackerDefinition(
     fun supportsDailyWeeklyReset(): Boolean =
         mode == PeriodMode.CALENDAR && unit == SpanUnit.DAY && amount == 1 && includeCurrent && !usesLegacySchedule()
 
+    fun supportsAllowanceReset(): Boolean = when (mode) {
+        PeriodMode.CALENDAR, PeriodMode.REPEATING -> includeCurrent
+        PeriodMode.ELAPSED -> endAnchor == EndAnchor.NOW
+        else -> false
+    }
+
     fun automaticSchedule(): TrackerDefinition = copy(mode = PeriodMode.CALENDAR, startTime = "00:00", endTime = "",
         anchor = "2026-01-01T00:00", fixedStart = "", fixedEnd = "", includeCurrent = true,
         selection = DaySelection.ALL, endAnchor = EndAnchor.NOW, endOffset = 0)
 
-    fun sharedPresentation(): TrackerDefinition = copy(style = "", hideLabel = hideLabel || StatusValueStyle.forDisplay(style).hideLabel)
+    fun displayName(): String = name.ifBlank {
+        val unitName = unit.label.lowercase()
+        "$amount ${if (amount == 1) unitName.removeSuffix("s") else unitName} tracker"
+    }
+
+    fun legacyLabelHidden(): Boolean = hideLabel || StatusValueStyle.forDisplay(style).hideLabel
+
+    fun sharedPresentation(): TrackerDefinition = copy(style = "", hideLabel = legacyLabelHidden())
 
     companion object {
         fun defaults(): List<TrackerDefinition> = listOf(
@@ -157,9 +180,9 @@ class UsagePeriodResolver {
     fun validate(definition: TrackerDefinition) {
         require(definition.accountId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "Select a valid account binding" }
         require(definition.quotaPoolId.length <= 256 && definition.quotaPoolId.none(Char::isISOControl)) { "Invalid quota pool binding" }
-        require(definition.name.isNotBlank()) { "Give the tracker a name" }
         StatusValueStyle.parse(definition.style)
         definition.metricLayout().validate()
+        TrackerLayout.of(definition)
         require(
             definition.mode != PeriodMode.PROVIDER_WEEK ||
                     (definition.unit == SpanUnit.WEEK && definition.amount == 1 && definition.includeCurrent)

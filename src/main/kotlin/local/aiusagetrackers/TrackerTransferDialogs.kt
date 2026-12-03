@@ -98,7 +98,7 @@ class ImportTrackersDialog(
             append("The file contains tracker definitions and can include appearance, vendor labels and carousel settings. Usage history and source paths are excluded.\n")
             if (count > limit) append("Choose Replace or cancel: Merge exceeds the tracker limit.\n")
             append("Order is preserved. Apply/OK saves the draft; Cancel in Settings discards it.\n\n")
-            configuration.trackers.forEach { append("• ${it.name}: ${it.amount} ${it.unit.label.lowercase()} (${it.mode.label}); quota pool: ${it.quotaPoolId.ifEmpty { "account default (legacy)" }}\n") }
+            configuration.trackers.forEach { append("• ${it.displayName()}: ${it.amount} ${it.unit.label.lowercase()} (${it.mode.label}); quota pool: ${it.quotaPoolId.ifEmpty { "Use account setting" }}\n") }
             val duplicates = configuration.duplicateNames(if (replace) emptyList() else existing)
             if (duplicates.isNotEmpty()) append("\nDuplicate names (separate trackers): ${duplicates.joinToString()}\n")
             configuration.display?.let { append("\nOptional display preferences: ${it.datePattern}; ${it.clockFormat}\n") }

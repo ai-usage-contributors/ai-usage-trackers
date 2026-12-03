@@ -104,12 +104,25 @@ Choose a period type:
   Set **Unit** to **Hours** and **Amount** to **5** to see the option on an account
   with a supported five-hour quota scheme.
 
+When **Quota pool** is shown, choose **Use account setting** to follow the
+account's quota source, or select a specific pool. The editor hides this choice
+when the account setting already selects the only eligible pool for the tracker.
+
+Leave a tracker's **Name** blank to show its value without a status-bar label.
+Settings and Usage Info use the tracker period to describe unnamed trackers.
+
 Calendar-day trackers can include all days, Monday–Friday, or days with usage.
 For a tracker set to one current calendar day, **Also reset daily usage at weekly
 reset** starts the count over when the selected weekly quota resets. The usual
 midnight boundary applies on other days and when the reset time is unavailable.
 Reset-aligned weeks include weekends and holidays. Choose a time zone, or leave
 it blank to use your computer's time zone.
+
+To restart current calendar, repeating, and rolling trackers at your allowance
+reset, enable **General → Tracker resets → Reset current trackers with allowance**.
+The tracker counts usage after the latest weekly or five-hour reset it can
+detect for that account and quota pool. A manual reset takes effect after the
+plugin receives a quota reading that shows it.
 
 The default tracker limit is five. Raise **Advanced > Tracker limit** to use up
 to 32 trackers.
@@ -125,13 +138,28 @@ smooth scrolling or steps, and adjust its width and speed or interval.
 For each tracker, **Placement** lets you keep it fixed or put it in the ribbon.
 Use **Keep outside the ribbon** in Appearance for other values, such as quota
 and reset times. The settings preview shows how your choices will look.
+When the status bar is short on space, the ribbon can narrow and fixed values
+can be shortened. Open **Usage Info** for the full values.
 
-In a tracker's **Status bar** settings, choose its weekly quota share, metric
-order, and text prefixes. On a supported Codex plan, trackers set to
-1–5 hours or 1–299 minutes can also show their estimated share of the
-five-hour quota. This includes provider reset-aligned five-hour trackers.
-The order and prefix controls include the five-hour metric on eligible trackers.
-**Last request** has the same share and display options.
+In a tracker's **Status bar** settings, enter **Label text** to make the Label
+component available. Tick the components you want to show. In **Component
+order**, drag the displayed values left or right and release at the insertion
+line. You can also focus a value and press **Alt+Left** or **Alt+Right**.
+The row uses collected values and shows a dash when a value is unavailable.
+**Show component legend** adds matching colored badges with text to the
+component names and values. The choice applies to every tracker in Settings.
+You can show the label, token count, weekly usage percentage, and, for eligible
+trackers, five-hour usage percentage. Clear
+**Usage in tokens** for a percentages-only display. Use a **prefix** field to add a caption to a value, for example `Week: 12%`.
+
+Enable **Advanced tracker layout** in **Advanced** to type an order with
+custom separators. Use the references beside the checked components, such as
+`$3, $1|$2`. Open the [layout mockups](docs/tracker-layout-mockup.html) for
+examples.
+
+In **Appearance**, the global weekly percentage checkbox selects or clears
+all eligible tracker and Last request weekly shares. Clearing one individual
+checkbox clears the global checkmark and keeps the other selections.
 
 In **Appearance > Coloring**, **Five-hour tracker colors** gives the five-hour
 share its own duration-based color on trackers with **Color by quota goal**
@@ -140,10 +168,13 @@ enabled. The Appearance option is on by default. Metric dividers use the neutral
 In **Quota**, choose the account quota limits and which percentages and reset
 times to show. The five-hour reset shows hours and minutes; the weekly reset
 shows days, hours, and minutes. Choose used or remaining separately for the five-hour quota.
+Leave a **Percentage label** or **Reset label** blank to show the value without
+its status-bar label.
 Enable **Five-hour budget** to show estimated tokens beside that percentage.
 The standalone five-hour quota starts with a 20% usage goal in the first reset
 hour and adds 20 percentage points for each following hour.
 Use **Show last request** in Trackers to add the latest request's token count.
+Leave **Last request label** blank to show that count without a label.
 
 ## View details and refresh
 

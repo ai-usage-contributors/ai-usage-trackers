@@ -17,6 +17,7 @@ data class QuotaMetricPresentation(val budget: BigDecimal?, val explanation: Str
         definition: TrackerDefinition,
         preferences: DisplayPreferences,
         fiveHour: QuotaMetricPresentation? = null,
+        periodPrefix: String = "",
     ): StatusValue {
         val goal = goal(definition)
         val shortBudget = fiveHour.takeIf { definition.showFiveHourPercentUsed && definition.supportsFiveHourShare() }
@@ -24,11 +25,13 @@ data class QuotaMetricPresentation(val budget: BigDecimal?, val explanation: Str
             preferences.coloringEnabled && preferences.separateFiveHourColors) {
             if (definition.unit == SpanUnit.HOUR) definition.amount * 60 else definition.amount
         } else null
-        val base = apply(
-            value, preferences.allTokenPercentUsed || definition.showPercentUsed, goal,
-            definition.colorByQuotaGoal && goal != null, definition.metricLayout(),
-            shortBudget, fiveHourColorMinutes,
-        )
+        val metrics = definition.metricLayout()
+        val base = present(value, definition.showPercentUsed, goal,
+            definition.colorByQuotaGoal && goal != null, shortBudget, fiveHourColorMinutes) { shares ->
+            if (definition.usesComposedLayout()) {
+                composeTracker(value, definition, shares, preferences.advancedTrackerLayout, periodPrefix)
+            } else composeMetrics(value, metrics, shares)
+        }
         if (!applicable || !preferences.weeklyPacing || !definition.colorByQuotaGoal ||
             definition.mode != PeriodMode.PROVIDER_WEEK || goal == null) return base
         val end = reset ?: return base.copy(quotaGoalRatio = null, warnings = base.warnings + "Time-based quota colors need a current weekly reset time.")
@@ -50,40 +53,102 @@ data class QuotaMetricPresentation(val budget: BigDecimal?, val explanation: Str
         layout: TokenMetricLayout = TokenMetricLayout(),
         fiveHour: QuotaMetricPresentation? = null,
         fiveHourColorMinutes: Int? = null,
+    ): StatusValue = present(value, showPercent, goal, colorEnabled, fiveHour, fiveHourColorMinutes) {
+        composeMetrics(value, layout, it)
+    }
+
+    private data class Shares(
+        val weekly: String?,
+        val fiveHour: String?,
+        val fiveHourRatio: BigDecimal?,
+        val colorFiveHour: Boolean,
+    )
+
+    private fun present(
+        value: StatusValue,
+        showPercent: Boolean,
+        goal: BigDecimal?,
+        colorEnabled: Boolean,
+        fiveHour: QuotaMetricPresentation?,
+        fiveHourColorMinutes: Int?,
+        compose: (Shares) -> StatusValue,
     ): StatusValue {
         val weeklyVisible = applicable && showPercent
         val weeklyActive = applicable && (showPercent || colorEnabled)
         val weeklyPercent = if (weeklyActive) share(value.raw) else null
         val shortBudget = fiveHour?.takeIf { it.applicable }
         val fiveHourPercent = shortBudget?.share(value.raw)
-        val parts = layout.parts(
-            value.text,
-            if (weeklyVisible) formatShare(weeklyPercent) else null,
-            shortBudget?.let { formatShare(fiveHourPercent) },
-        )
-        val fiveHourColor = fiveHourColorMinutes?.let { minutes ->
+        // One hour of the five-hour window allows 20 percent, or one percent per three minutes.
+        val ratio = fiveHourColorMinutes?.let {
+            fiveHourPercent?.multiply(BigDecimal(3))?.divide(it.toBigDecimal(), MathContext.DECIMAL128)
+        }
+        val arranged = compose(Shares(
+            weekly = if (weeklyVisible) formatShare(weeklyPercent) else null,
+            fiveHour = shortBudget?.let { formatShare(fiveHourPercent) },
+            fiveHourRatio = ratio,
+            colorFiveHour = fiveHourColorMinutes != null,
+        ))
+        val weeklyValue = if (weeklyActive) annotate(arranged).copy(
+            quotaGoalRatio = goal?.let { weeklyPercent?.divide(it, MathContext.DECIMAL128) },
+            quotaColorEnabled = colorEnabled,
+        ) else arranged
+        return shortBudget?.annotate(weeklyValue) ?: weeklyValue
+    }
+
+    private fun composeMetrics(
+        value: StatusValue, layout: TokenMetricLayout, shares: Shares,
+    ): StatusValue {
+        val parts = layout.parts(value.text, shares.weekly, shares.fiveHour)
+        val fiveHourColor = if (shares.colorFiveHour) {
             val index = parts.indexOfFirst { it.first == TokenMetric.FIVE_HOUR }
             if (index < 0) null else QuotaColorSpan(
                 start = parts.take(index).sumOf { it.second.length + 1 },
                 length = parts[index].second.length,
-                // One hour of the five-hour window allows 20 percent, or one percent per three minutes.
-                ratio = fiveHourPercent?.multiply(BigDecimal(3))?.divide(minutes.toBigDecimal(), MathContext.DECIMAL128),
+                ratio = shares.fiveHourRatio,
             )
-        }
+        } else null
         var offset = 0
         val dividers = parts.dropLast(1).map { (_, text) ->
             val separator = offset + text.length
             offset = separator + 1
             separator..separator
         }
-        val arranged = value.copy(
+        return value.copy(
             text = parts.joinToString("|") { it.second }, fiveHourColor = fiveHourColor, neutralRanges = dividers,
         )
-        val weeklyValue = if (weeklyActive) annotate(arranged).copy(
-            quotaGoalRatio = goal?.let { weeklyPercent?.divide(it, MathContext.DECIMAL128) },
-            quotaColorEnabled = colorEnabled,
-        ) else arranged
-        return shortBudget?.annotate(weeklyValue) ?: weeklyValue
+    }
+
+    private fun composeTracker(
+        value: StatusValue, definition: TrackerDefinition,
+        shares: Shares, custom: Boolean, periodPrefix: String,
+    ): StatusValue {
+        val layout = TrackerLayout.of(definition)
+        val parts = trackerComponentTexts(definition, value.text, shares.weekly, shares.fiveHour, value.label)
+        val selected = layout.order.filter { parts[it] != null }
+        val text = StringBuilder()
+        val neutral = mutableListOf<IntRange>()
+        var fiveHourColor: QuotaColorSpan? = null
+        val firstMetric = selected.firstOrNull { it != TrackerComponent.LABEL }
+        selected.forEachIndexed { index, component ->
+            if (index > 0) {
+                val gap = layout.separator(component, selected.first(), index, custom)
+                if (gap.isNotEmpty()) neutral += text.length until text.length + gap.length
+                text.append(gap)
+            }
+            if (component == firstMetric && periodPrefix.isNotEmpty()) {
+                neutral += text.length until text.length + periodPrefix.length
+                text.append(periodPrefix)
+            }
+            val part = parts.getValue(component).orEmpty()
+            if (component == TrackerComponent.LABEL) neutral += text.length until text.length + part.length
+            if (component == TrackerComponent.FIVE_HOUR && shares.colorFiveHour) {
+                fiveHourColor = QuotaColorSpan(text.length, part.length, shares.fiveHourRatio)
+            }
+            text.append(part)
+        }
+        return value.copy(text = text.toString(), style = HIDDEN_LABEL_STYLE, composedTracker = true,
+            composedTrackerLabelVisible = TrackerComponent.LABEL in selected,
+            neutralRanges = neutral, fiveHourColor = fiveHourColor)
     }
 
     private fun share(tokens: BigDecimal?): BigDecimal? =
@@ -93,6 +158,8 @@ data class QuotaMetricPresentation(val budget: BigDecimal?, val explanation: Str
 
     private fun formatShare(percent: BigDecimal?): String =
         percent?.setScale(1, RoundingMode.HALF_UP)?.stripTrailingZeros()?.toPlainString()?.plus("%") ?: "—"
+
+    internal fun shareText(tokens: Long?): String = formatShare(share(tokens?.toBigDecimal()))
 
     private fun annotate(value: StatusValue): StatusValue =
         value.copy(

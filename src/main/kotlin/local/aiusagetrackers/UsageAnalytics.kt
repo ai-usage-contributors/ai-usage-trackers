@@ -21,7 +21,8 @@ data class QuotaObservation(
     val time: Instant,
     val usage: QuotaUsage,
     val previousReset: Long? = null,
-    val discontinuity: Boolean = false
+    val discontinuity: Boolean = false,
+    val earlyResetAt: Instant? = null,
 )
 
 data class UsageAnalytics(

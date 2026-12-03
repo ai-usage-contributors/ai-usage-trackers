@@ -25,7 +25,7 @@ class RibbonEntryPopupTest {
             RibbonValueButton(StatusValue(id.toString(), "", "12345678"), Font(Font.MONOSPACED, Font.PLAIN, 12), Color.BLACK, true) {}
         }
         var selected: String? = null
-        val pairWidth = original[0].measuredWidth() * 2 + original[1].getFontMetrics(original[1].font).stringWidth("· ") + 2
+        val pairWidth = original[0].measuredWidth() + original[1].measuredWidth("· ") + 2
         val panel = RibbonEntryPopup.buildRows(listOf(original.take(2), original.takeLast(1)), pairWidth, 22) { selected = it }
         val buttons = panel.components.filterIsInstance<RibbonValueButton>()
         assertEquals(3, buttons.size)
@@ -48,9 +48,10 @@ class RibbonEntryPopupTest {
         val panel = RibbonEntryPopup.buildRows(listOf(listOf(source)), 70, 22) {}
         val button = panel.components.single() as RibbonValueButton
         assertEquals(70, button.width)
-        assertTrue(button.text.startsWith("<html>"))
-        assertTrue("…" in button.text)
-        assertFalse("A<&" in button.text)
+        val line = button.visibleLine()
+        assertTrue(line.text.startsWith("A<&"))
+        assertTrue(line.text.endsWith("…"))
+        assertTrue(line.width <= button.width - button.insets.left - button.insets.right)
         assertEquals(source.value.accessibleText, button.toolTipText)
         assertEquals(source.measuredWidth(), button.measuredWidth())
     }

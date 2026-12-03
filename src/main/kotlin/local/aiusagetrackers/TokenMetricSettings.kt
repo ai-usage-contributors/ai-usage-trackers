@@ -2,6 +2,7 @@ package local.aiusagetrackers
 
 import javax.swing.JCheckBox
 import javax.swing.JComboBox
+import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JTextField
 import javax.swing.event.DocumentEvent
@@ -32,14 +33,38 @@ internal class TokenMetricSettings(changed: () -> Unit) {
         }
     }
 
-    fun addRows(form: SettingsForm) {
-        SettingsHelp.attach(order, "Choose the order of the token count and any enabled quota shares.")
-        form.addRow(JLabel("Metric order"), order)
+    fun addRows(form: SettingsForm, forTracker: Boolean = false) {
+        if (!forTracker) {
+            SettingsHelp.attach(order, "Choose the order of the token count and any enabled quota shares.")
+            form.addRow(JLabel("Metric order"), order)
+        }
         prefixes.forEach { (metric, field) ->
+            val (value, example) = when (metric) {
+                TokenMetric.TOKENS -> "token count" to "Tokens: 1.2M"
+                TokenMetric.WEEKLY -> "weekly percentage" to "Week: 12%"
+                TokenMetric.FIVE_HOUR -> "5-hour percentage" to "5h: 38%"
+            }
             val label = "${metric.label} prefix"
-            SettingsHelp.attach(field, "Optional text before the ${metric.label.lowercase()} value. Spaces are preserved. Use up to 40 characters.")
+            SettingsHelp.attach(field, "Add text immediately before the $value, such as $example.")
+            SettingsHelp.detail(field, "Optional text immediately before the $value. The widget can show $example. Include a trailing space for a gap. Leave blank for the value alone. Use up to 40 characters.")
             form.addRow(JLabel(label), field)
         }
+    }
+
+    fun updateTrackerPrefixes(tracker: TrackerDefinition, weeklyAvailable: Boolean, fiveHourAvailable: Boolean, fallback: JComponent) {
+        val visible = mapOf(
+            TokenMetric.TOKENS to tracker.showTokenCount,
+            TokenMetric.WEEKLY to (weeklyAvailable && tracker.showPercentUsed),
+            TokenMetric.FIVE_HOUR to (fiveHourAvailable && tracker.showFiveHourPercentUsed),
+        )
+        prefixes.forEach { (metric, field) ->
+            val shown = visible.getValue(metric)
+            if (field.isVisible != shown) setSettingVisible(field, shown, fallback)
+        }
+    }
+
+    fun updateOrderVisibility(hasQuotaShare: Boolean, fallback: JComponent) {
+        if (order.isVisible != hasQuotaShare) setSettingVisible(order, hasQuotaShare, fallback)
     }
 
     fun updateFiveHourAvailability(share: JCheckBox, purpose: String, unavailableReason: String?) {

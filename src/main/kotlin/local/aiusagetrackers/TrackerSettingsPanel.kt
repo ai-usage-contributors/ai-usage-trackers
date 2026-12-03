@@ -29,6 +29,7 @@ import java.awt.Container
 import java.awt.GridLayout
 import java.awt.event.FocusAdapter
 import java.awt.event.FocusEvent
+import java.awt.event.HierarchyEvent
 import java.time.Instant
 import java.time.ZoneId
 import java.util.*
@@ -38,6 +39,7 @@ import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 import javax.swing.event.ListDataEvent
 import javax.swing.event.ListDataListener
+import javax.swing.text.DefaultCaret
 
 private const val EXPORT_TRACKERS = "Export Trackers"
 private const val FIVE_HOUR_SHARE_HELP = "Show the period's approximate share of the five-hour token budget."
@@ -59,6 +61,19 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
     private val trackerLimit = JSpinner(SpinnerNumberModel(5, 1, 32, 1))
     private val lastRequest = JCheckBox("Show last request", false)
     private val consentEditor = UsageConsentPanel()
+    private val allowanceReset = JCheckBox("Reset current trackers with allowance").apply {
+        SettingsHelp.attach(
+            this,
+            "Restart current calendar, repeating and rolling trackers at the latest weekly or five-hour allowance reset for their account and quota pool. Applies to scheduled resets and manual resets detected from quota readings."
+        )
+        addActionListener { schedulePreview() }
+    }
+    var resetsTrackersAtAllowanceReset: Boolean
+        get() = allowanceReset.isSelected
+        set(value) {
+            allowanceReset.isSelected = value
+            schedulePreview()
+        }
     fun usageAgreement(): Boolean = consentEditor.accepted
     fun resetUsageAgreement(value: Boolean) { consentEditor.accepted = value }
     private var quotaAccountId = ProviderProfile.LEGACY_CODEX
@@ -91,7 +106,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         providerLoading = false
         if (!loading) {
             commitQuotaAccountSelection()
-            updateColorControls(); enableFields(); refreshWidgetPreview()
+            updateColorControls(); enableFields(); schedulePreview()
         }
     }
 
@@ -129,7 +144,6 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
     private val verticalInterval = JSpinner(SpinnerNumberModel(3, 0, 300, 1))
     private val verticalDirection = JComboBox(RibbonStepDirection.entries.toTypedArray())
     private val ribbonModeControls = mutableListOf<Pair<JComponent, JComponent>>()
-    private val hideLabel = JCheckBox("Hide tracker label")
     private val coloringEnabled = JCheckBox("Enable coloring", true)
     private val trackerColors = SettingsForm()
     private val palette = PaletteEditor(::presentationChanged)
@@ -137,11 +151,15 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
     private val separateFiveHourColors = JCheckBox("Color five-hour tracker shares separately", true)
     private val legacyNotice = JLabel("Legacy schedule retained")
     private val replaceLegacy = JButton("Use automatic periods")
-    private val showPercentUsed = JCheckBox("Show weekly percentage used")
-    private val showFiveHourPercentUsed = JCheckBox("Show five-hour percentage used")
-    private val metricSettings = TokenMetricSettings(::changed)
+    private val layoutSettings = service<UsageSettings>().let { preferences ->
+        TrackerLayoutSettings(preferences.componentLegendVisible, preferences::setComponentLegendVisible) {
+            changed(refreshPeriodDetails = false)
+        }
+    }
+    private val advancedLayout = JCheckBox("Use layout expressions instead of drag-and-drop")
+    private val metricSettings = TokenMetricSettings { changed(refreshPeriodDetails = false) }
     private val quotaColors = JCheckBox("Color by quota goal")
-    private val allPercentUsed = JCheckBox("Show weekly percentage used on all token metrics")
+    private val allPercentUsed = JCheckBox("Show weekly percentage for all eligible trackers and Last request")
     private val customFont = JCheckBox("Custom widget font size")
     private val fontSize = JSpinner(SpinnerNumberModel(12, 8, 24, 1))
     private val amount = JSpinner(SpinnerNumberModel(1, 1, 1000, 1))
@@ -167,7 +185,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
     private val zone = JTextField()
     private val endAnchor = JComboBox(EndAnchor.entries.toTypedArray())
     private val endOffset = JSpinner(SpinnerNumberModel(0, 0, 1000, 1))
-    private val preview = JBTextArea(7, 48).apply { isEditable = false; lineWrap = true; wrapStyleWord = true }
+    private val preview = createPeriodDetailsArea()
     private val extraHomes = JBTextArea(3, 48)
     private val trackerDetails = SettingsCategory("Period details", preview, false)
     private val emptyTracker = JLabel("Add or select a tracker to edit its settings.")
@@ -175,6 +193,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
     private var loading = false
     private var closed = false
     private var generation = 0
+    private var collectedPeriod: TrackerPeriodPreview? = null
     private var previewJob: Job? = null
     private var transferJob: Job? = null
     private val importSettings = JButton("Import Settings…").apply { addActionListener { importTrackers() } }
@@ -192,6 +211,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
     private var pendingHint: String? = null
     private val hintTimer = Timer(700) { showEquivalence(true) }.apply { isRepeats = false }
     private val previewTimer = Timer(350) { updatePreview() }.apply { isRepeats = false }
+    private val poolVisibilityTimer = Timer(1000) { list.selectedValue?.let(::updatePoolVisibility) }
 
     init {
         initializeUi()
@@ -216,7 +236,9 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
                 putClientProperty("html.disable", true)
                 return super.getListCellRendererComponent(
                     list,
-                    (value as? TrackerDefinition)?.let { "${it.name} — ${it.amount} ${it.unit.label.lowercase()}" }
+                    (value as? TrackerDefinition)?.let {
+                        if (it.name.isBlank()) it.displayName() else "${it.name} — ${it.amount} ${it.unit.label.lowercase()}"
+                    }
                         ?: "",
                     index,
                     isSelected,
@@ -231,7 +253,6 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         }
         fields.section("Period")
         fields.addRow(legacyNotice, replaceLegacy)
-        row("Name", name, "Name shown in the tracker list and usage details.")
         row("Account", trackerAccount, "Choose the account whose token usage this tracker counts.")
         row("Quota pool", trackerPool, "Choose the quota limit that supplies this tracker's provider reset.")
         row(
@@ -300,23 +321,14 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
             }
         }
         fields.section("Status bar")
+        row("Label text", name, "Text shown by the Label component. Leave it blank to disable the component.")
         row(
             "Placement",
             ribbonPlacement,
             "Automatic pins single-week, single-day and single-hour trackers. Fixed and Ribbon override this for the selected tracker."
         )
-        row("Tracker label", hideLabel, "Hide this tracker label while retaining its accessible name and identity.")
-        row(
-            "Weekly share",
-            showPercentUsed,
-            "Show the period's approximate share of the selected weekly token budget. Missing estimates show a dash."
-        )
-        row(
-            "Five-hour share",
-            showFiveHourPercentUsed,
-            FIVE_HOUR_SHARE_HELP
-        )
-        metricSettings.addRows(fields)
+        layoutSettings.addRows(fields)
+        metricSettings.addRows(fields, forTracker = true)
 
 
         fun followFocus(component: Component) {
@@ -475,9 +487,9 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
             )
             updateRibbonControls()
             displayRow(
-                "All token metrics",
+                "Weekly percentage",
                 allPercentUsed,
-                "Enable percentage used for every tracker and Last request. Individual options apply when this is off."
+                "Check or clear all eligible weekly percentage options. Clearing an individual option clears this checkmark."
             )
             section("Font")
             displayRow(
@@ -516,6 +528,9 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         }
         val advanced = SettingsForm().apply {
             addCategory(generalEditor.advancedPanel as SettingsCategory)
+            section("Tracker layout")
+            SettingsHelp.attach(advancedLayout, "Use a text layout with custom separators for every tracker.")
+            addRow(JLabel("Advanced tracker layout"), advancedLayout)
             section("Tracker limit"); addRow(JLabel("Tracker limit"), trackerLimit)
             section("Settings transfer")
             SettingsHelp.attach(importSettings, "Import tracker definitions from JSON, with optional appearance, vendor labels, and carousel settings.")
@@ -532,7 +547,12 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         }
         val tabs = settingsTabs(
             "General" to JPanel(BorderLayout()).apply {
-                add(consentEditor, BorderLayout.NORTH)
+                add(SettingsForm().apply {
+                    addBlock(consentEditor)
+                    addCategory(SettingsCategory("Tracker resets", SettingsForm().apply {
+                        addRow(JLabel("Allowance resets"), allowanceReset)
+                    }))
+                }, BorderLayout.NORTH)
                 add(generalEditor, BorderLayout.CENTER)
             },
             "Trackers" to trackersPanel,
@@ -563,6 +583,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
     }
 
     private fun installListeners() {
+        fields.addHierarchyListener(::poolVisibilityChanged)
         coloringEnabled.addActionListener { updateColorControls(); presentationChanged() }
         trackerAccount.addActionListener { if (!providerLoading) changed() }
         trackerPool.addActionListener { if (!providerLoading) changed() }
@@ -594,15 +615,13 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
                 updateColorControls(); enableFields(); presentationChanged()
             }
         }
-        val listener = object : DocumentListener {
-            override fun insertUpdate(e: DocumentEvent) = changed()
-            override fun removeUpdate(e: DocumentEvent) = changed()
-            override fun changedUpdate(e: DocumentEvent) = changed()
-        }
-        listOf(name, zone).forEach {
-            it.document.addDocumentListener(
-                listener
-            )
+        for (input in listOf(name, zone)) {
+            input.document.addDocumentListener(object : DocumentListener {
+                override fun insertUpdate(e: DocumentEvent) = update()
+                override fun removeUpdate(e: DocumentEvent) = update()
+                override fun changedUpdate(e: DocumentEvent) = update()
+                private fun update() = changed(keepCollectedValues = input === name)
+            })
         }
         listOf(unit, mode, selection, endAnchor).forEach { it.addActionListener { changed() } }
         listOf(current, visible, showPeriodStart, resetDailyAtWeeklyReset).forEach { it.addActionListener { changed() } }
@@ -614,7 +633,9 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         }
         (datePattern.editor.editorComponent as JTextField).document.addDocumentListener(formatListener)
         clockFormat.addActionListener { presentationChanged() }
-        allPercentUsed.addActionListener { presentationChanged() }
+        allPercentUsed.addActionListener { setAllWeeklyShares(allPercentUsed.isSelected) }
+        advancedLayout.addActionListener { enableFields(); schedulePreview(refreshPeriodDetails = false) }
+        analyticsEditor.weeklyShareChanged = ::presentationChanged
         customFont.addActionListener {
             setSettingVisible(
                 fontSize,
@@ -623,8 +644,6 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
             ); presentationChanged()
         }
         fontSize.addChangeListener { presentationChanged() }
-        showPercentUsed.addActionListener { changed() }
-        showFiveHourPercentUsed.addActionListener { changed() }
         quotaColors.addActionListener { changed() }
         ribbonPlacement.addActionListener { changed() }
         ribbonScrollMode.addActionListener { updateRibbonControls(); presentationChanged() }
@@ -632,7 +651,6 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         verticalInterval.addChangeListener { presentationChanged() }
         verticalDirection.addActionListener { presentationChanged() }
         ribbonAutoExpand.addActionListener { presentationChanged() }
-        hideLabel.addActionListener { changed() }
         weeklyPacing.addActionListener { presentationChanged() }
         separateFiveHourColors.addActionListener { presentationChanged() }
         replaceLegacy.addActionListener {
@@ -665,8 +683,45 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         updateColorControls(); enableFields(); presentationChanged()
     }
 
+    private fun updateWeeklySummary() {
+        val choices = trackers().filter { QuotaEligibility.budget(trackerCapabilities(it)) }.map { it.showPercentUsed } +
+            generalEditor.value().profiles.map { profile ->
+                if (profile.id == quotaAccountId) analyticsEditor.options() else profile.analytics
+            }.filter { QuotaEligibility.budget(it.capabilities()) }.map { it.lastRequestPercentUsed }
+        allPercentUsed.isEnabled = choices.isNotEmpty()
+        allPercentUsed.isSelected = choices.isNotEmpty() && choices.all { it }
+    }
+
+    private fun setAllWeeklyShares(selected: Boolean) {
+        val index = list.selectedIndex
+        loading = true
+        try {
+            trackers().forEachIndexed { position, tracker ->
+                if (QuotaEligibility.budget(trackerCapabilities(tracker))) {
+                    model.setElementAt(tracker.copy(showPercentUsed = selected), position)
+                }
+            }
+            generalEditor.value().profiles.forEach { profile ->
+                if (profile.id == quotaAccountId) {
+                    if (QuotaEligibility.budget(analyticsEditor.options().capabilities())) {
+                        analyticsEditor.setWeeklyShare(selected)
+                        generalEditor.setOptions(profile.id, analyticsEditor.options())
+                    }
+                } else if (QuotaEligibility.budget(profile.analytics.capabilities())) {
+                    generalEditor.setOptions(profile.id, profile.analytics.copy(lastRequestPercentUsed = selected))
+                }
+            }
+            list.selectedIndex = index
+        } finally {
+            loading = false
+        }
+        loadSelected()
+        presentationChanged()
+    }
+
     private fun refreshWidgetPreview() {
         if (!loading && !closed) {
+            updateWeeklySummary()
             rebuildTrackerColors()
             val binding = list.selectedValue?.accountId ?: quotaAccountId
             val config = generalEditor.value()
@@ -679,8 +734,6 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
     private fun updateColorControls() {
         val capabilities = trackerCapabilities()
         weeklyPacing.isEnabled = QuotaEligibility.budget(capabilities)
-        allPercentUsed.isEnabled = QuotaEligibility.budget(capabilities)
-        showPercentUsed.isEnabled = QuotaEligibility.budget(capabilities)
         quotaColors.isEnabled = QuotaEligibility.budget(capabilities)
         palette.quotaApplicable(capabilities.weekly || QuotaEligibility.budget(capabilities))
         updateAuxiliaryControls(capabilities)
@@ -724,17 +777,17 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
             }
             trackerColors.addRow(JLabel().apply {
                 putClientProperty("html.disable", true)
-                text = tracker.name
+                text = tracker.displayName()
             }, toggle)
         }
         trackerColors.isVisible = coloringEnabled.isSelected && trackerColors.componentCount > 0
         trackerColors.revalidate(); trackerColors.repaint()
     }
 
-    private fun reorderPreview(sourceId: String, insertion: Int) {
+    private fun reorderPreview(sourceId: String, insertion: Int, displayedIds: Set<String>) {
         if (closed || loading || transferBusy) return
         val before = trackers()
-        applyTrackerOrder(before, TrackerOrdering.moveVisible(before, sourceId, insertion))
+        applyTrackerOrder(before, TrackerOrdering.moveVisible(before, sourceId, insertion, displayedIds))
     }
 
     private fun sortTrackers(ascending: Boolean) {
@@ -781,7 +834,8 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         val selected = list.selectedValue ?: return
         if (model.size >= trackerLimit()) return
         val index = list.selectedIndex + 1
-        model.add(index, selected.copy(id = UUID.randomUUID().toString(), name = "${selected.name} copy"))
+        val copyName = selected.name.takeIf(String::isNotBlank)?.let { "$it copy" }.orEmpty()
+        model.add(index, selected.copy(id = UUID.randomUUID().toString(), name = copyName))
         list.selectedIndex = index
         list.ensureIndexIsVisible(index)
     }
@@ -861,6 +915,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
             val formats = if (dialog.applyDisplay.isSelected) configuration.display
                 ?: display() else display()
             reset(homes(), imported, formats)
+            if (formats.allTokenPercentUsed) setAllWeeklyShares(true)
             if (dialog.applyGeneral.isSelected) configuration.general?.let { portable ->
                 val config = generalEditor.value()
                 config.vendors.forEach { vendor -> portable.labels[vendor.vendor]?.let { vendor.label = it } }
@@ -875,6 +930,10 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         val options = ExportTrackersDialog(this, list.selectedIndex >= 0)
         if (!options.showAndGet() || closed) return
         val definitions = if (options.selectedOnly) listOfNotNull(list.selectedValue?.copy()) else trackers()
+        definitions.firstNotNullOfOrNull { layoutSettings.validationError(it.id) }?.let {
+            Messages.showErrorDialog(this, it, EXPORT_TRACKERS)
+            return
+        }
         val config = generalEditor.value()
         val bindings = definitions.map { it.accountId }.distinct().mapNotNull { id ->
             config.profiles.firstOrNull { it.id == id }?.let { PortableAccountBinding(id, it.vendor, it.alias) }
@@ -916,11 +975,17 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         }
     }
 
+    fun hasInvalidLayoutDraft(): Boolean = trackers().any { layoutSettings.validationError(it.id) != null }
+
     fun validateDraft() {
         commitQuotaAccountSelection()
         generalEditor.validateDraft()
         validateSetting(trackerLimit) { require(model.size <= trackerLimit()) { "Remove trackers or increase the tracker limit before applying" } }
         trackers().forEachIndexed { index, tracker ->
+            layoutSettings.validationError(tracker.id)?.let { message ->
+                list.selectedIndex = index
+                validateSetting(layoutSettings.field) { error(message) }
+            }
             if (runCatching { tracker.metricLayout().validate() }.isFailure) {
                 list.selectedIndex = index
                 metricSettings.validateDraft()
@@ -929,7 +994,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
                 UsagePeriodResolver().validate(tracker)
             } catch (failure: Exception) {
                 list.selectedIndex = index
-                val target = if (tracker.name.isBlank()) name else if (runCatching {
+                val target = if (runCatching {
                         if (tracker.zoneId.isNotBlank()) ZoneId.of(tracker.zoneId)
                     }.isFailure) zone else mode
                 revealSetting(target)
@@ -959,7 +1024,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
             datePattern.editor.item.toString().trim(),
             clockFormat.selectedItem as ClockFormat,
             if (customFont.isSelected) (fontSize.value as Number).toInt() else 0,
-            allPercentUsed.isSelected,
+            false,
             weeklyPacing.isSelected,
             palette.spec(),
             palette.aboveMultiplier(),
@@ -974,6 +1039,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
             ribbonAutoExpand.isSelected,
             coloringEnabled.isSelected,
             separateFiveHourColors.isSelected,
+            advancedLayout.isSelected,
         )
 
     private fun updateRibbonControls() {
@@ -1021,7 +1087,8 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         customFont.isSelected = display.widgetFontSize != 0
         fontSize.value = display.widgetFontSize.takeIf { it in 8..24 } ?: 12
         setSettingVisible(fontSize, customFont.isSelected, customFont)
-        allPercentUsed.isSelected = display.allTokenPercentUsed
+        advancedLayout.isSelected = display.advancedTrackerLayout
+        layoutSettings.resetDrafts()
         weeklyPacing.isSelected = display.weeklyPacing
         separateFiveHourColors.isSelected = display.separateFiveHourColors
         palette.reset(display.palette)
@@ -1042,15 +1109,12 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         fields.isVisible = value != null
         trackerDetails.isVisible = value != null
         emptyTracker.isVisible = value == null
-        legacyNotice.isVisible = value?.usesLegacySchedule() == true
-        replaceLegacy.isVisible = legacyNotice.isVisible
+        setSettingVisible(replaceLegacy, value?.usesLegacySchedule() == true, name)
         unit.isEnabled = value != null
         equivalence.isEnabled = value != null
         if (value != null) {
             ribbonPlacement.selectedItem = value.ribbonPlacement
-            hideLabel.isSelected = value.hideLabel || StatusValueStyle.forDisplay(value.style).hideLabel
-            showPercentUsed.isSelected = value.showPercentUsed
-            showFiveHourPercentUsed.isSelected = value.showFiveHourPercentUsed
+            layoutSettings.load(value)
             metricSettings.load(value.metricLayout())
             quotaColors.isSelected = value.colorByQuotaGoal
             listOf(
@@ -1080,7 +1144,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         trackerAccount.selectedItem = (0 until trackerAccount.itemCount).map(trackerAccount::getItemAt)
             .firstOrNull { it.id == value.accountId }
         trackerPool.removeAllItems()
-        trackerPool.addItem(AccountChoice("", "Account default (legacy behavior)"))
+        trackerPool.addItem(AccountChoice("", "Use account setting"))
         val profile = generalEditor.value().profiles.firstOrNull { it.id == value.accountId }
         val windowMinutes = (value.mode.resetWindowMinutes ?: 10080).toLong()
         val pools = if (profile?.vendor == UsageVendor.CLAUDE)
@@ -1095,11 +1159,13 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
 
     private fun readSelected(): TrackerDefinition {
         val layout = metricSettings.value()
-        return list.selectedValue.copy(
-            accountId = (trackerAccount.selectedItem as? AccountChoice)?.id ?: list.selectedValue.accountId,
+        val previous = list.selectedValue
+        val editedName = name.text.trim()
+        return layoutSettings.applyTo(previous.copy(
+            accountId = (trackerAccount.selectedItem as? AccountChoice)?.id ?: previous.accountId,
             quotaPoolId = (trackerPool.editor.item as? AccountChoice)?.id ?: trackerPool.editor.item?.toString()?.trim()
                 .orEmpty(),
-            name = name.text.trim(),
+            name = editedName,
             amount = (amount.value as Number).toInt(),
             unit = unit.selectedItem as SpanUnit,
             mode = mode.selectedItem as PeriodMode,
@@ -1112,19 +1178,17 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
             endAnchor = endAnchor.selectedItem as EndAnchor,
             endOffset = (endOffset.value as Number).toInt(),
             ribbonPlacement = ribbonPlacement.selectedItem as RibbonPlacement,
-            hideLabel = hideLabel.isSelected,
+            hideLabel = previous.legacyLabelHidden(),
             style = "",
-            showPercentUsed = showPercentUsed.isSelected,
-            showFiveHourPercentUsed = showFiveHourPercentUsed.isSelected,
             metricOrder = layout.order,
             tokenPrefix = layout.tokenPrefix,
             weeklyPrefix = layout.weeklyPrefix,
             fiveHourPrefix = layout.fiveHourPrefix,
             colorByQuotaGoal = quotaColors.isSelected,
-        )
+        ))
     }
 
-    private fun changed() {
+    private fun changed(refreshPeriodDetails: Boolean = true, keepCollectedValues: Boolean = false) {
         if (loading || list.selectedIndex < 0 || closed) return
         val previous = list.selectedValue
         if (mode.selectedItem == PeriodMode.PROVIDER_WEEK && previous.mode != PeriodMode.PROVIDER_WEEK && !trackerCapabilities().weekly) {
@@ -1143,11 +1207,11 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         }
         if (endAnchor.selectedItem == EndAnchor.NOW) endOffset.value = 0
         val draft = readSelected()
-        if (draft.mode != previous.mode && (draft.mode == PeriodMode.PROVIDER_FIVE_HOUR || previous.mode == PeriodMode.PROVIDER_FIVE_HOUR)) {
+        if (draft.accountId != previous.accountId || draft.mode.resetWindowMinutes != previous.mode.resetWindowMinutes) {
             loadTrackerBinding(draft)
         }
         enableFields()
-        if (mode.selectedItem == PeriodMode.PROVIDER_WEEK && previous.mode != PeriodMode.PROVIDER_WEEK &&
+        if (trackerPool.isVisible && mode.selectedItem == PeriodMode.PROVIDER_WEEK && previous.mode != PeriodMode.PROVIDER_WEEK &&
             (trackerPool.editor.item as? AccountChoice)?.id.isNullOrEmpty()
         ) {
             val choices = (0 until trackerPool.itemCount).map(trackerPool::getItemAt).filter { it.id.isNotBlank() }
@@ -1158,7 +1222,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         model.setElementAt(next, list.selectedIndex)
         updatePeriodHint(previous, next)
         loading = false
-        schedulePreview()
+        schedulePreview(refreshPeriodDetails, keepCollectedValues)
     }
 
     private fun updatePeriodHint(previous: TrackerDefinition, next: TrackerDefinition) {
@@ -1185,14 +1249,19 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         val draft = readSelected()
         val capabilities = trackerCapabilities(draft)
         refreshPeriodChoices(draft, capabilities)
-        showPercentUsed.isEnabled = QuotaEligibility.budget(capabilities)
+        updatePoolVisibility(draft)
+        val weeklyAvailable = QuotaEligibility.budget(capabilities)
         val fiveHourUnavailableReason = when {
             !draft.supportsFiveHourShare() -> "Choose a supported period of 1–5 hours or 1–299 minutes to show this share."
             !QuotaEligibility.budget(capabilities, 300) -> FIVE_HOUR_PLAN_REQUIRED
             else -> null
         }
-        metricSettings.updateFiveHourAvailability(showFiveHourPercentUsed, FIVE_HOUR_SHARE_HELP, fiveHourUnavailableReason)
-        quotaColors.isEnabled = showPercentUsed.isEnabled
+        metricSettings.updateFiveHourAvailability(layoutSettings.fiveHour, FIVE_HOUR_SHARE_HELP, fiveHourUnavailableReason)
+        layoutSettings.configure(
+            advancedLayout.isSelected, draft.name.isNotBlank(), weeklyAvailable, fiveHourUnavailableReason == null
+        )
+        metricSettings.updateTrackerPrefixes(draft, weeklyAvailable, fiveHourUnavailableReason == null, name)
+        quotaColors.isEnabled = weeklyAvailable
         setSettingVisible(resetDailyAtWeeklyReset, draft.supportsDailyWeeklyReset(), mode)
         val legacy = draft.usesLegacySchedule()
         val shown = trackerSettingVisibility(
@@ -1207,13 +1276,56 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
             setSettingVisible(control, key in shown, mode)
         }
         legacyNotice.text = "Saved schedule: ${list.selectedValue?.mode}"
-        legacyNotice.isVisible = legacy; replaceLegacy.isVisible = legacy
+        setSettingVisible(replaceLegacy, legacy, name)
     }
 
-    private fun schedulePreview() {
+    private fun poolVisibilityChanged(event: HierarchyEvent) {
+        if (event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() == 0L) return
+        if (fields.isShowing && !closed) {
+            list.selectedValue?.let(::updatePoolVisibility)
+            poolVisibilityTimer.start()
+        } else {
+            poolVisibilityTimer.stop()
+        }
+    }
+
+    private fun updatePoolVisibility(definition: TrackerDefinition) {
+        val options = trackerAnalyticsOptions(definition.accountId)
+        val visible = options == null || trackerPoolSettingVisible(
+            definition, service<UsageService>().snapshot(definition.accountId), options
+        )
+        if (trackerPool.isVisible != visible) setSettingVisible(trackerPool, visible, trackerAccount)
+    }
+
+    private fun schedulePreview(refreshPeriodDetails: Boolean = true, keepCollectedValues: Boolean = false) {
         refreshWidgetPreview()
+        if (refreshPeriodDetails && !keepCollectedValues) collectedPeriod = null
+        refreshComponentOrder()
+        if (!refreshPeriodDetails) return
         generation++
         previewJob?.cancel(); previewTimer.restart()
+    }
+
+    private fun refreshComponentOrder() {
+        val definition = list.selectedValue ?: return
+        if (advancedLayout.isSelected) return
+        val result = collectedPeriod?.result
+        val options = trackerAnalyticsOptions(definition.accountId)
+        val snapshot = service<UsageService>().snapshot(definition.accountId)
+        val total = result?.total
+        fun share(window: Int): String? = options?.let {
+            QuotaMetricPresentation.forTracker(snapshot, it, definition, window).shareText(total)
+        }
+        val texts = trackerComponentTexts(
+            definition,
+            total?.let(WidgetText::compact) ?: "—",
+            if (definition.showPercentUsed) share(10080) else null,
+            if (definition.showFiveHourPercentUsed) share(300) else null,
+        )
+        val evaluatedAt = collectedPeriod?.evaluatedAt
+        val prefix = if (result != null && evaluatedAt != null)
+            WidgetText.trackerPeriodPrefix(result, evaluatedAt, display()) else ""
+        layoutSettings.showOrderValues(texts, prefix)
     }
 
     private fun presentationChanged() {
@@ -1234,9 +1346,13 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
         }
         val requested = generation
         preview.text = "Calculating preview…"
-        previewJob = service<UsageService>().preview(definition, display(), trackerAnalyticsOptions(definition.accountId)) { text ->
+        previewJob = service<UsageService>().preview(
+            definition, display(), trackerAnalyticsOptions(definition.accountId), resetsTrackersAtAllowanceReset
+        ) { period ->
             if (!closed && generation == requested) {
-                preview.text = text; preview.caretPosition = 0
+                collectedPeriod = period
+                preview.text = period.details
+                refreshComponentOrder()
             }
         }
     }
@@ -1244,10 +1360,33 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
     override fun close() {
         widgetPreview.close()
         analyticsEditor.close()
-        closed = true; generation++; previewTimer.stop(); previewJob?.cancel()
+        closed = true; generation++; previewTimer.stop(); poolVisibilityTimer.stop(); previewJob?.cancel()
         updateTransferControls()
         transferGeneration++; transferJob?.cancel(); hintTimer.stop(); hintPopup?.cancel(); hintPopup = null
     }
+}
+
+internal fun createPeriodDetailsArea(): JBTextArea = JBTextArea(7, 48).apply {
+    isEditable = false
+    lineWrap = true
+    wrapStyleWord = true
+    // Document refreshes should leave navigation and scrolling to the user.
+    caret = DefaultCaret().apply { updatePolicy = DefaultCaret.NEVER_UPDATE }
+}
+
+internal fun trackerPoolSettingVisible(
+    definition: TrackerDefinition,
+    snapshot: UsageSnapshot,
+    options: AnalyticsDisplayOptions,
+): Boolean {
+    val windowMinutes = definition.mode.resetWindowMinutes ?: 10080
+    val selected = QuotaPresentation.select(snapshot, options, windowMinutes)
+    if (!selected.hasOnlySelectedPool || selected.reading?.usage?.disabled == true) return true
+    if (definition.quotaPoolId.isBlank()) return false
+    val override = QuotaPresentation.select(
+        QuotaPresentation.forPool(snapshot, definition.quotaPoolId), windowMinutes = windowMinutes
+    )
+    return override.reading != selected.reading
 }
 
 internal fun trackerPeriodChoices(definition: TrackerDefinition, capabilities: PlanCapabilities): List<PeriodMode> = buildSet {

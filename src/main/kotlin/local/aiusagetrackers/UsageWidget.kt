@@ -116,7 +116,7 @@ private class VendorUsageWidget(private val project: Project, private val vendor
     private var disclaimersPage: DisclaimersPage? = null
     private val disposed = AtomicBoolean()
     private var renderedValues: List<StatusValue>? = null
-    private val fixedPanel = JPanel(FlowLayout(FlowLayout.LEADING, JBUI.scale(2), 0)).apply { isOpaque = false }
+    private val fixedPanel = JPanel(StatusBarRow()).apply { isOpaque = false }
     private val ribbon = UsageRibbon()
     private val ribbonPopup = RibbonEntryPopup(project, ribbon)
     private val resizeState = RibbonResizeState()
@@ -152,13 +152,19 @@ private class VendorUsageWidget(private val project: Project, private val vendor
         accessibleContext.accessibleName = "AI Usage Info"
         addActionListener { if (resizeState.pending != null) showResizeBubble() else toggleInfo() }
     }
-    private val panel = JPanel(FlowLayout(FlowLayout.LEADING, JBUI.scale(2), 0)).apply {
+    private val panel = JPanel(StatusBarRow(ribbon, fixedPanel, textButton, infoButton)).apply {
         isOpaque = false
         add(textButton)
         add(fixedPanel)
         add(ribbon)
 
         add(infoButton)
+        addPropertyChangeListener("graphicsConfiguration") {
+            fixedPanel.revalidate()
+            ribbon.revalidate()
+            revalidate()
+            repaint()
+        }
     }
 
     override fun ID(): String = "CodexDailyTokens"
@@ -222,7 +228,7 @@ private class VendorUsageWidget(private val project: Project, private val vendor
             renderedTheme = textButton.foreground
             fixedPanel.removeAll()
             values.filter { it.id in pins }.forEachIndexed { index, value ->
-                fixedPanel.add(RibbonValueButton(value, widgetFont, textButton.foreground, false, ::showActions).apply {
+                fixedPanel.add(RibbonValueButton(value, widgetFont, textButton.foreground, false, action = ::showActions).apply {
                     render(if (index == 0) "" else "· ")
                 })
             }

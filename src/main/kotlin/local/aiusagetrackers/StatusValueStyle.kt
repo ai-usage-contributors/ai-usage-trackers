@@ -4,6 +4,8 @@ import java.awt.Color
 import java.math.BigDecimal
 import kotlin.math.pow
 
+internal const val HIDDEN_LABEL_STYLE = "|true|"
+
 enum class StatusValueState { AVAILABLE, STALE, UNAVAILABLE, LOADING, EXPIRED }
 
 data class QuotaColorSpan(val start: Int, val length: Int, val ratio: BigDecimal?)
@@ -20,8 +22,10 @@ data class StatusValue(
     val warningQuotaMultiplier: String = "3",
     val fiveHourColor: QuotaColorSpan? = null,
     val neutralRanges: List<IntRange> = emptyList(),
+    val composedTracker: Boolean = false,
+    val composedTrackerLabelVisible: Boolean = false,
 ) {
-    val accessibleText: String get() = "$label: $text" + if (state == StatusValueState.STALE) " (stale)" else ""
+    val accessibleText: String get() = (if (composedTrackerLabelVisible) text else "$label: $text") + if (state == StatusValueState.STALE) " (stale)" else ""
     fun displayText(): String =
         if (label.isEmpty() || StatusValueStyle.forDisplay(style).hideLabel) text else "$label: $text"
 }

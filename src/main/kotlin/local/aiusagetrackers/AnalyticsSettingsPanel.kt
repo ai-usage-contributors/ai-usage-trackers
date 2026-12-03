@@ -12,13 +12,9 @@ import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 
 private const val LAST_REQUEST = "Last request"
-private const val WEEKLY_RESET = "Weekly reset"
-private const val FIVE_HOUR_RESET = "5h reset"
-private const val FIVE_HOUR_QUOTA = "5h quota"
 private const val PERCENTAGE_LABEL = "Percentage label"
-private const val WEEKLY_QUOTA = "Weekly quota"
-private const val HIDDEN_LABEL_STYLE = "|true|"
 private const val RESET_LABEL = "Reset label"
+private const val QUOTA_LABEL_HELP = "Text beside this quota value. Leave blank to hide its status-bar label."
 private const val REQUEST_FIVE_HOUR_SHARE_HELP = "Show the request's approximate share of the five-hour token budget."
 
 /** Reads cached snapshots only; sample states never start collection. */
@@ -28,16 +24,32 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
         override fun toString(): String = label
     }
 
+    private class LabelField(defaultLabel: String) : JTextField(defaultLabel) {
+        private var legacyLabel: String? = null
+        val savedLabel: String get() = legacyLabel ?: text.trim()
+        val savedStyle: String get() = if (legacyLabel != null) HIDDEN_LABEL_STYLE else ""
+
+        fun load(label: String, style: String) {
+            legacyLabel = label.takeIf { it.isNotBlank() && StatusValueStyle.forDisplay(style).hideLabel }
+            text = if (legacyLabel == null) label else ""
+        }
+
+        fun textEntered() {
+            if (text.isNotBlank()) legacyLabel = null
+        }
+    }
+
     private var updating = false
     val isUpdating: Boolean get() = updating
     private var closed = false
     val planProfile = JComboBox(QuotaPlanProfile.entries.toTypedArray()).apply { renderer = providerChoiceRenderer() }
     private var lastValidPlan = planProfile.getItemAt(0)
-    private val weeklyQuotaLabel = JTextField(WEEKLY_QUOTA)
-    private val weeklyResetLabel = JTextField(WEEKLY_RESET)
-    private val fiveHourQuotaLabel = JTextField(FIVE_HOUR_QUOTA)
-    private val fiveHourResetLabel = JTextField(FIVE_HOUR_RESET)
-    private val requestLabel = JTextField(LAST_REQUEST)
+    private val weeklyQuotaLabel = LabelField(WEEKLY_QUOTA)
+    private val weeklyResetLabel = LabelField(WEEKLY_RESET)
+    private val fiveHourQuotaLabel = LabelField(FIVE_HOUR_QUOTA)
+    private val fiveHourResetLabel = LabelField(FIVE_HOUR_RESET)
+    private val requestLabel = LabelField(LAST_REQUEST)
+    private val labelFields = listOf(requestLabel, weeklyQuotaLabel, weeklyResetLabel, fiveHourQuotaLabel, fiveHourResetLabel)
     private val quota = JCheckBox("Show weekly quota")
     val colorWeeklyQuota = JCheckBox("Color weekly quota")
     private val reset = JCheckBox("Show weekly reset")
@@ -48,6 +60,13 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
     private val fiveEstimate = JCheckBox("Estimate five-hour token budget")
     private val requestPercent = JCheckBox("Show percentage used for Last request")
     private val requestFivePercent = JCheckBox("Show five-hour percentage used for Last request")
+    var weeklyShareChanged: () -> Unit = {}
+
+    fun setWeeklyShare(selected: Boolean) {
+        requestPercent.isSelected = selected
+        updatePreview()
+    }
+
     private val requestMetrics = TokenMetricSettings(::updatePreview)
     private var display = DisplayPreferences()
     private val warnings = List(4) { JLabel() }
@@ -60,12 +79,6 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
         JComboBox(arrayOf("Collected snapshot", "Sample totals", "Unavailable", "Loading", "Stale", "Expired"))
     val preview = JPanel(FlowLayout(FlowLayout.LEADING, 4, 2))
     val requestSettings = SettingsForm()
-    private val styles = listOf(
-        LAST_REQUEST to "tokens", WEEKLY_QUOTA to "percent used", WEEKLY_RESET to "seconds",
-        FIVE_HOUR_QUOTA to "percent used", FIVE_HOUR_RESET to "seconds"
-    ).associate { (name, _) ->
-        name to JCheckBox("Hide label").apply { addActionListener { updatePreview() } }
-    }
     private val refreshTimer = Timer(1000) { refreshAvailability() }
 
     init {
@@ -75,7 +88,7 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
             val target = if (label.startsWith(LAST_REQUEST)) requestSettings else this
             target.addRow(JLabel(label).apply { labelFor = control; toolTipText = control.toolTipText }, control)
         }
-        row("Last request label", requestLabel, "Status label, 1–80 characters. Coverage stays in Usage Info.")
+        row("Last request label", requestLabel, "Text beside the last request value, up to 80 characters. Leave blank to hide its status-bar label.")
         row(
             "Last request percentage",
             requestPercent,
@@ -96,11 +109,9 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
         reportedPools.addActionListener { if (!updating) refreshAvailability() }
         section(WEEKLY_QUOTA)
         row("Percentage", withWarning(quota, warnings[0]), "Show the latest recorded weekly quota percentage.")
-        row(PERCENTAGE_LABEL, weeklyQuotaLabel, "Name shown beside the weekly percentage.")
-        addRow(JLabel(PERCENTAGE_LABEL), styles.getValue(WEEKLY_QUOTA))
+        row(PERCENTAGE_LABEL, weeklyQuotaLabel, QUOTA_LABEL_HELP)
         row("Reset time", withWarning(reset, warnings[1]), "Show time until reset, updated after each collection.")
-        row(RESET_LABEL, weeklyResetLabel, "Name shown beside the weekly reset time.")
-        addRow(JLabel(RESET_LABEL), styles.getValue(WEEKLY_RESET))
+        row(RESET_LABEL, weeklyResetLabel, QUOTA_LABEL_HELP)
         row("Quota data", source, "Use the newest reading or choose a specific local source.")
         section("Five-hour quota")
         row(
@@ -108,11 +119,9 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
             withWarning(fiveQuota, warnings[2]),
             "Show the recorded five-hour quota percentage when available."
         )
-        row(PERCENTAGE_LABEL, fiveHourQuotaLabel, "Name shown beside the five-hour percentage.")
-        addRow(JLabel(PERCENTAGE_LABEL), styles.getValue(FIVE_HOUR_QUOTA))
+        row(PERCENTAGE_LABEL, fiveHourQuotaLabel, QUOTA_LABEL_HELP)
         row("Reset time", withWarning(fiveReset, warnings[3]), "Show time until reset, updated after each collection.")
-        row(RESET_LABEL, fiveHourResetLabel, "Name shown beside the five-hour reset time.")
-        addRow(JLabel(RESET_LABEL), styles.getValue(FIVE_HOUR_RESET))
+        row(RESET_LABEL, fiveHourResetLabel, QUOTA_LABEL_HELP)
         row("Quota data", fiveSource, "Use the newest reading or choose a specific local source.")
         row("Five-hour percentage display", fivePercentMode,
             "Choose used or remaining for the reported five-hour quota and its estimated token count.")
@@ -127,20 +136,17 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
         row("Five-hour budget", fiveEstimate,
             "Show estimated tokens used or remaining with the five-hour quota after at least 1% is reported used.")
         addRow(JLabel(""), JLabel("An estimate, not a provider allowance. Incomplete logs can affect it."))
-        requestSettings.addRow(JLabel("Last request label"), styles.getValue(LAST_REQUEST))
-        listOf(
-            requestLabel,
-            weeklyQuotaLabel,
-            weeklyResetLabel,
-            fiveHourQuotaLabel,
-            fiveHourResetLabel
-        ).forEach { field ->
+        labelFields.forEach { field ->
             field.document.addDocumentListener(object : DocumentListener {
-                override fun insertUpdate(e: DocumentEvent) = updatePreview()
+                override fun insertUpdate(e: DocumentEvent) {
+                    if (!updating) field.textEntered()
+                    updatePreview()
+                }
                 override fun removeUpdate(e: DocumentEvent) = updatePreview()
                 override fun changedUpdate(e: DocumentEvent) = updatePreview()
             })
         }
+        requestPercent.addActionListener { weeklyShareChanged() }
         listOf(percentMode, fivePercentMode, previewState).forEach { it.addActionListener { updatePreview() } }
         listOf(
             quota,
@@ -165,20 +171,7 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
 
     fun validateDraft() {
         requestMetrics.validateDraft()
-        listOf(
-            weeklyQuotaLabel,
-            weeklyResetLabel,
-            fiveHourQuotaLabel,
-            fiveHourResetLabel,
-            requestLabel
-        ).forEach { field ->
-            validateSetting(field) {
-                val text = field.text.trim()
-                require(text.isNotBlank() && text.length <= 80 && text.none(Char::isISOControl)) {
-                    "Status labels must contain 1–80 characters without control characters"
-                }
-            }
-        }
+        labelFields.forEach { field -> validateSetting(field) { validateStatusLabel(field.savedLabel) } }
         validateSetting(source) { options().validate() }
     }
 
@@ -186,11 +179,11 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
         val mode = percentMode.selectedItem as QuotaPercentMode
         val layout = requestMetrics.value()
         return AnalyticsDisplayOptions(
-            lastRequestLabel = requestLabel.text.trim(),
-            weeklyQuotaLabel = weeklyQuotaLabel.text.trim(),
-            weeklyResetLabel = weeklyResetLabel.text.trim(),
-            fiveHourQuotaLabel = fiveHourQuotaLabel.text.trim(),
-            fiveHourResetLabel = fiveHourResetLabel.text.trim(),
+            lastRequestLabel = requestLabel.savedLabel,
+            weeklyQuotaLabel = weeklyQuotaLabel.savedLabel,
+            weeklyResetLabel = weeklyResetLabel.savedLabel,
+            fiveHourQuotaLabel = fiveHourQuotaLabel.savedLabel,
+            fiveHourResetLabel = fiveHourResetLabel.savedLabel,
             showQuota = quota.isSelected,
             colorWeeklyQuota = colorWeeklyQuota.isSelected,
             showReset = reset.isSelected,
@@ -208,11 +201,11 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
             lastRequestTokenPrefix = layout.tokenPrefix,
             lastRequestWeeklyPrefix = layout.weeklyPrefix,
             lastRequestFiveHourPrefix = layout.fiveHourPrefix,
-            lastRequestStyle = if (styles.getValue(LAST_REQUEST).isSelected) HIDDEN_LABEL_STYLE else "",
-            weeklyQuotaStyle = if (styles.getValue(WEEKLY_QUOTA).isSelected) HIDDEN_LABEL_STYLE else "",
-            weeklyResetStyle = if (styles.getValue(WEEKLY_RESET).isSelected) HIDDEN_LABEL_STYLE else "",
-            fiveHourQuotaStyle = if (styles.getValue(FIVE_HOUR_QUOTA).isSelected) HIDDEN_LABEL_STYLE else "",
-            fiveHourResetStyle = if (styles.getValue(FIVE_HOUR_RESET).isSelected) HIDDEN_LABEL_STYLE else "",
+            lastRequestStyle = requestLabel.savedStyle,
+            weeklyQuotaStyle = weeklyQuotaLabel.savedStyle,
+            weeklyResetStyle = weeklyResetLabel.savedStyle,
+            fiveHourQuotaStyle = fiveHourQuotaLabel.savedStyle,
+            fiveHourResetStyle = fiveHourResetLabel.savedStyle,
             planProfile = selectedPlan(),
             showReportedPools = reportedPools.isSelected,
         )
@@ -235,13 +228,14 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
     fun reset(options: AnalyticsDisplayOptions) = editOptions {
         planProfile.selectedItem = options.planProfile
         reportedPools.isSelected = options.showReportedPools
-        weeklyQuotaLabel.text = options.weeklyQuotaLabel
-        weeklyResetLabel.text = options.weeklyResetLabel
-        fiveHourQuotaLabel.text = options.fiveHourQuotaLabel
-        fiveHourResetLabel.text = options.fiveHourResetLabel
+        weeklyQuotaLabel.load(options.weeklyQuotaLabel, options.weeklyQuotaStyle)
+        weeklyResetLabel.load(options.weeklyResetLabel, options.weeklyResetStyle)
+        fiveHourQuotaLabel.load(options.fiveHourQuotaLabel, options.fiveHourQuotaStyle)
+        fiveHourResetLabel.load(options.fiveHourResetLabel, options.fiveHourResetStyle)
         colorWeeklyQuota.isSelected = options.colorWeeklyQuota
-        requestLabel.text = options.lastRequestLabel; quota.isSelected = options.showQuota; reset.isSelected =
-        options.showReset
+        requestLabel.load(options.lastRequestLabel, options.lastRequestStyle)
+        quota.isSelected = options.showQuota
+        reset.isSelected = options.showReset
         fiveQuota.isSelected = options.showFiveHourQuota; fiveReset.isSelected = options.showFiveHourReset
         estimate.isSelected = options.estimateBudget; percentMode.selectedItem = options.quotaPercentMode
         explicitFivePercentMode = options.fiveHourPercentMode != null
@@ -254,11 +248,6 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
             val choice = ScopeChoice(pin, pin.ifEmpty { "Automatic — latest reading" })
             updateSettingsChoices(combo, listOf(choice), choice)
         }
-        listOf(
-            LAST_REQUEST to options.lastRequestStyle, WEEKLY_QUOTA to options.weeklyQuotaStyle,
-            WEEKLY_RESET to options.weeklyResetStyle, FIVE_HOUR_QUOTA to options.fiveHourQuotaStyle,
-            FIVE_HOUR_RESET to options.fiveHourResetStyle
-        ).forEach { (name, spec) -> styles.getValue(name).isSelected = StatusValueStyle.forDisplay(spec).hideLabel }
     }
 
     private fun refreshAvailability() {
@@ -269,14 +258,8 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
         val capabilities = options.capabilities()
         val weekly = capabilities.weekly
         val five = capabilities.fiveHour
-        listOf(
-            quota, reset, weeklyQuotaLabel, weeklyResetLabel, source,
-            styles.getValue(WEEKLY_QUOTA), styles.getValue(WEEKLY_RESET)
-        ).forEach { it.isEnabled = weekly }
-        listOf(
-            fiveQuota, fiveReset, fiveHourQuotaLabel, fiveHourResetLabel, fiveSource,
-            styles.getValue(FIVE_HOUR_QUOTA), styles.getValue(FIVE_HOUR_RESET)
-        ).forEach { it.isEnabled = five }
+        source.isEnabled = weekly || options.quotaScope.isNotEmpty()
+        fiveSource.isEnabled = five || options.fiveHourScope.isNotEmpty()
         colorWeeklyQuota.isEnabled = weekly
         refreshMetricControls(capabilities)
         estimate.isEnabled = QuotaEligibility.budget(capabilities)
@@ -333,6 +316,8 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
                     updating = false
                 }
             }
+            val visible = choices.size > 1
+            if (combo.isVisible != visible) setSettingVisible(combo, visible, planProfile)
         }
     }
 
@@ -340,13 +325,13 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
         for ((duration, percentageControls, resetControls) in listOf(
             Triple(
                 10080,
-                listOf(quota, weeklyQuotaLabel, styles.getValue(WEEKLY_QUOTA), colorWeeklyQuota),
-                listOf(reset, weeklyResetLabel, styles.getValue(WEEKLY_RESET))
+                listOf(quota, weeklyQuotaLabel, colorWeeklyQuota),
+                listOf(reset, weeklyResetLabel)
             ),
             Triple(
                 300,
-                listOf(fiveQuota, fiveHourQuotaLabel, styles.getValue(FIVE_HOUR_QUOTA)),
-                listOf(fiveReset, fiveHourResetLabel, styles.getValue(FIVE_HOUR_RESET))
+                listOf(fiveQuota, fiveHourQuotaLabel),
+                listOf(fiveReset, fiveHourResetLabel)
             )
         )) {
             for ((controls, resetMetric) in listOf(percentageControls to false, resetControls to true)) {
@@ -359,8 +344,7 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
                             quota, fiveQuota -> "Show the latest recorded quota percentage."
                             reset, fiveReset -> "Show the time remaining until the recorded reset."
                             colorWeeklyQuota -> "Color the weekly quota using the shared palette."
-                            weeklyQuotaLabel, weeklyResetLabel, fiveHourQuotaLabel, fiveHourResetLabel -> "Name shown beside this quota value."
-                            else -> "Hide the label while keeping the quota value visible."
+                            else -> QUOTA_LABEL_HELP
                         }
                     )
                 }
@@ -389,6 +373,11 @@ class AnalyticsSettingsPanel(private val snapshot: () -> UsageSnapshot) : Settin
     private fun updatePreview() {
         if (updating || closed) return
         val options = options()
+        val capabilities = options.capabilities()
+        val weeklyShare = QuotaEligibility.budget(capabilities) &&
+            options.lastRequestPercentUsed
+        val fiveHourShare = QuotaEligibility.budget(capabilities, 300) && options.lastRequestFiveHourPercentUsed
+        requestMetrics.updateOrderVisibility(weeklyShare || fiveHourShare, requestLabel)
         val data = if (previewState.selectedIndex == 0) snapshot() else sampleSnapshot(previewState.selectedIndex)
         preview.removeAll()
         val effective =

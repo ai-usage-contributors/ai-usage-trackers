@@ -1,6 +1,13 @@
 package local.aiusagetrackers
 
 import java.awt.Container
+import java.awt.Point
+import java.awt.event.ActionEvent
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
+import java.awt.event.MouseEvent
+import java.awt.image.BufferedImage
+import java.time.Instant
 import javax.swing.*
 import kotlin.test.*
 
@@ -11,6 +18,159 @@ class SettingsInputRegressionTest {
 
     private fun input(root: Container, caption: String): JComponent = controls(root).filterIsInstance<JLabel>()
         .single { it.text == caption }.getClientProperty("settingsRow").let { (it as Pair<*, *>).second as JComponent }
+
+    @Test fun periodDetailsRefreshKeepsTheCaretAtTheStart() = SwingUtilities.invokeAndWait {
+        val details = createPeriodDetailsArea()
+        details.text = "Calculating preview…"
+        assertEquals(0, details.caretPosition)
+        details.text = "Period details\n" + "A resolved interval and token total.\n".repeat(20)
+        assertEquals(0, details.caretPosition)
+        details.select(0, "Period details".length)
+        assertEquals("Period details", details.selectedText)
+    }
+
+    @Test fun trackerComponentDragShowsFeedbackAndCommitsOnlyOnAValidDrop() = SwingUtilities.invokeAndWait {
+        val tracker = TrackerDefinition(
+            trackerLayoutOrder = "LABEL,TOKENS,FIVE_HOUR,WEEKLY", showPercentUsed = true, showTokenCount = false,
+        )
+        var changes = 0
+        val editor = TrackerLayoutSettings { changes++ }
+        val form = SettingsForm()
+        editor.addRows(form)
+        editor.load(tracker)
+        editor.configure(advanced = false, labelAvailable = true, weeklyAvailable = true, fiveHourAvailable = false)
+        editor.showOrderValues(mapOf(TrackerComponent.LABEL to "Today", TrackerComponent.WEEKLY to "17%"))
+        val order = input(form, "Component order") as JScrollPane
+        order.setSize(320, order.preferredSize.height)
+        order.doLayout()
+        order.viewport.doLayout()
+        val strip = order.viewport.view as JPanel
+        strip.doLayout()
+        val label = strip.components.first() as JLabel
+        val weekly = strip.components.last() as JLabel
+        assertEquals(listOf("Today", ": ", "17%"), strip.components.map { (it as JLabel).text })
+        val marker = Point(weekly.x + weekly.width - 1, weekly.y + weekly.height / 2)
+        val grabbed = Point(label.x, label.y + label.height / 2)
+        fun pixel(point: Point): Int {
+            val image = BufferedImage(strip.width, strip.height, BufferedImage.TYPE_INT_ARGB)
+            val graphics = image.createGraphics()
+            try { strip.paint(graphics) } finally { graphics.dispose() }
+            return image.getRGB(point.x, point.y)
+        }
+        fun mouse(id: Int, point: Point, button: Int) {
+            val local = SwingUtilities.convertPoint(strip, point, label)
+            val modifiers = if (id == MouseEvent.MOUSE_RELEASED) 0 else MouseEvent.BUTTON1_DOWN_MASK
+            label.dispatchEvent(MouseEvent(label, id, 0, modifiers, local.x, local.y, 1, false, button))
+        }
+
+        val initialOutline = pixel(grabbed)
+        val initialMarker = pixel(marker)
+        val press = Point(label.x + 1, grabbed.y)
+        val target = Point(weekly.x + weekly.width - 1, marker.y)
+        val outside = Point(-10, -10)
+        mouse(MouseEvent.MOUSE_PRESSED, press, MouseEvent.BUTTON1)
+        assertNotEquals(initialOutline, pixel(grabbed))
+        mouse(MouseEvent.MOUSE_DRAGGED, target, MouseEvent.NOBUTTON)
+        assertNotEquals(initialMarker, pixel(marker))
+        mouse(MouseEvent.MOUSE_DRAGGED, outside, MouseEvent.NOBUTTON)
+        assertEquals(initialMarker, pixel(marker))
+        mouse(MouseEvent.MOUSE_RELEASED, outside, MouseEvent.BUTTON1)
+        assertEquals(initialOutline, pixel(grabbed))
+        assertEquals(0, changes)
+
+        mouse(MouseEvent.MOUSE_PRESSED, press, MouseEvent.BUTTON1)
+        mouse(MouseEvent.MOUSE_DRAGGED, target, MouseEvent.NOBUTTON)
+        mouse(MouseEvent.MOUSE_RELEASED, target, MouseEvent.BUTTON1)
+        assertEquals("WEEKLY,TOKENS,FIVE_HOUR,LABEL", editor.applyTo(tracker).trackerLayoutOrder)
+        assertEquals(initialOutline, pixel(grabbed))
+        assertEquals(1, changes)
+
+        editor.showOrderValues(mapOf(TrackerComponent.LABEL to "Today", TrackerComponent.WEEKLY to "17%"))
+        assertEquals(listOf("17%", "|", "Today"), strip.components.map { (it as JLabel).text })
+        val shortcut = KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, InputEvent.ALT_DOWN_MASK)
+        val moveLeft = label.actionMap.get(label.inputMap.get(shortcut))
+        moveLeft.actionPerformed(ActionEvent(label, ActionEvent.ACTION_PERFORMED, ""))
+        assertEquals(tracker.trackerLayoutOrder, editor.applyTo(tracker).trackerLayoutOrder)
+        assertEquals(2, changes)
+    }
+
+    @Test fun labelTextControlsLabelAvailabilityAndReferences() = SwingUtilities.invokeAndWait {
+        val tracker = TrackerDefinition(name = "Today", trackerLayoutOrder = "LABEL,TOKENS,WEEKLY,FIVE_HOUR")
+        val form = SettingsForm()
+        val editor = TrackerLayoutSettings {}
+        editor.addRows(form)
+        editor.load(tracker)
+        val label = controls(input(form, "Components")).filterIsInstance<JCheckBox>().first()
+        editor.configure(advanced = true, labelAvailable = true, weeklyAvailable = true, fiveHourAvailable = false)
+        assertTrue(label.isSelected)
+        assertEquals("$1: $2", editor.field.text)
+        assertFalse(input(form, "Component order").isVisible)
+        editor.configure(advanced = true, labelAvailable = false, weeklyAvailable = true, fiveHourAvailable = false)
+        assertFalse(label.isEnabled)
+        assertFalse(label.isSelected)
+        assertEquals("$1", editor.field.text)
+        assertFalse(editor.applyTo(tracker.copy(name = " ")).showsTrackerLabel())
+        editor.configure(advanced = true, labelAvailable = true, weeklyAvailable = true, fiveHourAvailable = false)
+        assertTrue(label.isEnabled)
+        assertTrue(label.isSelected)
+        label.doClick()
+        editor.configure(advanced = true, labelAvailable = false, weeklyAvailable = true, fiveHourAvailable = false)
+        editor.configure(advanced = true, labelAvailable = true, weeklyAvailable = true, fiveHourAvailable = false)
+        assertFalse(label.isSelected)
+    }
+
+    @Test fun componentLegendMatchesValuesToNamesWithoutChangingOrder() = SwingUtilities.invokeAndWait {
+        val tracker = TrackerDefinition(trackerLayoutOrder = "TOKENS,LABEL,WEEKLY,FIVE_HOUR")
+        val saved = mutableListOf<Boolean>()
+        val editor = TrackerLayoutSettings(saveLegend = { saved.add(it) }) { error("Legend changed the tracker draft") }
+        val form = SettingsForm()
+        editor.addRows(form)
+        editor.load(tracker)
+        editor.configure(advanced = false, labelAvailable = true, weeklyAvailable = true, fiveHourAvailable = false)
+        editor.showOrderValues(mapOf(TrackerComponent.LABEL to "Today", TrackerComponent.TOKENS to "17K"))
+        val components = input(form, "Components") as JPanel
+        val nameBadge = (components.getComponent(1) as JPanel).getComponent(0) as JLabel
+        val order = input(form, "Component order") as JScrollPane
+        val firstValue = (order.viewport.view as JPanel).getComponent(0) as JLabel
+        val legend = input(form, "Legend") as JCheckBox
+        assertTrue(nameBadge.isVisible)
+        assertSame(nameBadge.icon, firstValue.icon)
+        assertEquals("T", (firstValue.icon as TrackerComponentBadge).code)
+        assertEquals("17K", firstValue.text)
+        assertEquals("Usage in tokens: 17K", firstValue.accessibleContext.accessibleName)
+        assertEquals(legend.toolTipText, controls(form).filterIsInstance<JLabel>().single { it.text == "Legend" }.toolTipText)
+
+        legend.doClick()
+        assertFalse(nameBadge.isVisible)
+        assertNull(firstValue.icon)
+        assertEquals(tracker, editor.applyTo(tracker))
+        legend.doClick()
+        assertSame(nameBadge.icon, firstValue.icon)
+
+        editor.configure(advanced = true, labelAvailable = true, weeklyAvailable = true, fiveHourAvailable = false)
+        assertFalse(legend.isVisible)
+        assertFalse(nameBadge.isVisible)
+        editor.configure(advanced = false, labelAvailable = true, weeklyAvailable = true, fiveHourAvailable = false)
+        assertTrue(nameBadge.isVisible)
+        assertEquals(listOf(false, true), saved)
+    }
+
+    @Test fun statusBarHelpIncludesTheAdvancedLayoutOnlyWhenVisible() = SwingUtilities.invokeAndWait {
+        val form = SettingsForm()
+        val category = SettingsCategory("Status bar", form)
+        val editor = TrackerLayoutSettings {}
+        editor.addRows(form)
+        editor.load(TrackerDefinition())
+        editor.configure(advanced = false, labelAvailable = true, weeklyAvailable = true, fiveHourAvailable = false)
+        category.helpButton.doClick()
+        assertTrue(category.helpButton.toolTipText.startsWith("Hide help"))
+        val help = input(form, "Layout").getClientProperty("settingsRowHelp") as SettingHelpCell
+        assertFalse(help.isVisible)
+        editor.configure(advanced = true, labelAvailable = true, weeklyAvailable = true, fiveHourAvailable = false)
+        assertTrue(help.isVisible)
+        assertTrue("Spaces and separators" in help.text)
+        assertEquals(help.text, editor.field.accessibleContext.accessibleDescription)
+    }
 
     @Test fun metricOrderHidesIneligibleFiveHourMetricAndPreservesItsPosition() = SwingUtilities.invokeAndWait {
         val form = SettingsForm()
@@ -60,13 +220,133 @@ class SettingsInputRegressionTest {
             panel.reset(options.copy(planProfile = QuotaPlanProfile.CODEX_WEEKLY))
             val share = input(panel.requestSettings, "Last request five-hour share")
             val order = input(panel.requestSettings, "Metric order") as JComboBox<*>
+            assertFalse(order.isVisible)
+            panel.updateDisplay(DisplayPreferences(allTokenPercentUsed = true))
+            assertFalse(order.isVisible)
+            panel.setWeeklyShare(true)
+            assertTrue(order.isVisible)
+            panel.setWeeklyShare(false)
+            assertFalse(order.isVisible)
             assertFalse(share.isEnabled)
             assertEquals(FIVE_HOUR_PLAN_REQUIRED, share.accessibleContext.accessibleDescription)
             assertEquals("Weekly % → Tokens", order.selectedItem?.toString())
             panel.planProfile.selectedItem = QuotaPlanProfile.CODEX_WEEKLY_AND_FIVE_HOUR
             assertTrue(share.isEnabled)
+            (share as JCheckBox).doClick()
+            assertTrue(order.isVisible)
             assertEquals("5h % → Weekly % → Tokens", order.selectedItem?.toString())
             assertEquals(options.lastRequestMetricOrder, panel.options().lastRequestMetricOrder)
+        }
+    }
+
+    @Test fun providerSelectorsFollowEligibleVendorsAndAccounts() = SwingUtilities.invokeAndWait {
+        val panel = ProviderSettingsPanel({}, {})
+        val config = ProviderConfiguration()
+        val displayed = input(panel, "Displayed vendor")
+        val carousel = input(panel, "Mode")
+        val account = input(panel.advancedPanel, "Account to configure and display")
+        assertFalse(displayed.isVisible)
+        assertFalse(carousel.isVisible)
+        assertFalse(account.isVisible)
+
+        config.account(UsageVendor.CLAUDE)?.apply { verified = true; locations = "fixture" }
+        val claude = config.vendors.single { it.vendor == UsageVendor.CLAUDE }
+        claude.tracking = true
+        config.profiles.add(ProviderProfile(id = "another-codex"))
+        panel.reset(config)
+        assertTrue(displayed.isVisible)
+        assertTrue(carousel.isVisible)
+        assertTrue(account.isVisible)
+
+        config.display = config.display.enable(true, config.eligible())
+        claude.tracking = false
+        panel.reset(config)
+        assertFalse(displayed.isVisible)
+        assertTrue(carousel.isVisible)
+        (carousel as JCheckBox).doClick()
+        assertFalse(carousel.isVisible)
+    }
+
+    @Test fun quotaSourcesRevealReportsAndKeepUnavailablePinsEditable() = SwingUtilities.invokeAndWait {
+        var data = UsageSnapshot()
+        AnalyticsSettingsPanel { data }.use { panel ->
+            val options = AnalyticsDisplayOptions(planProfile = QuotaPlanProfile.CODEX_WEEKLY_AND_FIVE_HOUR)
+            panel.reset(options.copy(planProfile = QuotaPlanProfile.CODEX_WEEKLY, fiveHourScope = "missing/codex/300"))
+            val weekly = quotaDataInput(panel, "Weekly quota")
+            val fiveHour = quotaDataInput(panel, "Five-hour quota") as JComboBox<*>
+            assertFalse(weekly.isVisible)
+            assertTrue(fiveHour.isVisible)
+            assertTrue(fiveHour.isEnabled)
+            assertEquals("missing/codex/300", panel.options().fiveHourScope)
+            fiveHour.selectedIndex = 0
+            assertFalse(fiveHour.isVisible)
+
+            val reading = QuotaObservation("local", Instant.EPOCH, QuotaUsage("codex", 20.0, null, "primary"))
+            data = UsageSnapshot(analytics = UsageAnalytics(quotaObservations = listOf(reading)))
+            panel.reset(panel.options())
+            assertTrue(weekly.isVisible)
+            assertFalse(fiveHour.isVisible)
+        }
+    }
+
+    private fun quotaDataInput(root: Container, section: String): JComponent =
+        input(category(root, section), "Quota data")
+
+    private fun category(root: Container, section: String): SettingsCategory =
+        controls(root).filterIsInstance<SettingsCategory>().single { it.header.text == section }
+
+    @Test fun quotaLabelEditorsPreserveHiddenNamesPerAccountUntilEdited() = SwingUtilities.invokeAndWait {
+        AnalyticsSettingsPanel { UsageSnapshot() }.use { panel ->
+            val codex = AnalyticsDisplayOptions(
+                weeklyQuotaLabel = "Personal quota", weeklyQuotaStyle = HIDDEN_LABEL_STYLE,
+                weeklyResetLabel = "Personal reset", weeklyResetStyle = HIDDEN_LABEL_STYLE,
+                fiveHourQuotaLabel = "Short quota", fiveHourQuotaStyle = HIDDEN_LABEL_STYLE,
+                fiveHourResetLabel = "Short reset", fiveHourResetStyle = HIDDEN_LABEL_STYLE,
+            )
+            panel.account(UsageVendor.CODEX, codex)
+            val fields = listOf("Weekly quota", "Five-hour quota").flatMap { title ->
+                listOf("Percentage label", "Reset label").map { input(category(panel, title), it) as JTextField }
+            }
+            assertTrue(fields.all { it.text.isEmpty() })
+            assertEquals(codex, panel.options())
+            val claude = AnalyticsDisplayOptions(planProfile = QuotaPlanProfile.CLAUDE_WEEKLY, weeklyQuotaLabel = "Work")
+            panel.account(UsageVendor.CLAUDE, claude)
+            assertEquals("Work", fields.first().text)
+            panel.account(UsageVendor.CODEX, codex)
+            assertTrue(fields.all { it.text.isEmpty() })
+            fields.forEach { it.text = "Replacement" }
+            assertEquals(codex.copy(
+                weeklyQuotaLabel = "Replacement", weeklyQuotaStyle = "",
+                weeklyResetLabel = "Replacement", weeklyResetStyle = "",
+                fiveHourQuotaLabel = "Replacement", fiveHourQuotaStyle = "",
+                fiveHourResetLabel = "Replacement", fiveHourResetStyle = "",
+            ), panel.options())
+            fields.forEach { it.text = " " }
+            panel.validateDraft()
+            val blank = panel.options()
+            panel.account(UsageVendor.CODEX, blank)
+            assertTrue(fields.all { it.text.isEmpty() })
+            assertEquals(blank, panel.options())
+        }
+    }
+
+    @Test fun lastRequestBlankLabelRetainsAnAccessibleNameAndLoadsLegacyHiddenText() = SwingUtilities.invokeAndWait {
+        val snapshot = UsageSnapshot(loading = false)
+        AnalyticsSettingsPanel { snapshot }.use { panel ->
+            val label = input(panel.requestSettings, "Last request label") as JTextField
+            panel.reset(AnalyticsDisplayOptions(lastRequestLabel = "Custom request", lastRequestStyle = "|true|"))
+            assertEquals("", label.text)
+            assertEquals("Custom request", panel.options().lastRequestLabel)
+            label.text = "New request"
+            assertEquals("", panel.options().lastRequestStyle)
+            label.text = " "
+            panel.validateDraft()
+            val options = panel.options().normalized()
+            assertEquals("", options.lastRequestLabel)
+            val request = WidgetText.values(snapshot, DisplayPreferences(), showLastRequest = true, options = options)
+                .single { it.id == "request" }
+            assertEquals("unavailable", request.displayText())
+            assertEquals("Last request: unavailable", request.accessibleText)
         }
     }
 
