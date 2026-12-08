@@ -534,13 +534,14 @@ class UsageDatabase private constructor(readOnly: Boolean, private val connectio
                 checkCancelled
             )
         }
-        val effectivePeriod = if (definition.resetDailyAtWeeklyReset && definition.supportsDailyWeeklyReset()) {
-            alignDailyPeriod(definition, period, now, options)
-        } else period
-        val allowancePeriod = if (resetTrackersAtAllowanceReset && definition.supportsAllowanceReset()) {
-            alignAllowancePeriod(definition, effectivePeriod, now, options, collectedQuotas)
-        } else effectivePeriod
-        return evaluateResolved(definition, allowancePeriod, now, checkCancelled)
+        val effectivePeriod = when {
+            definition.resetDailyAtWeeklyReset && definition.supportsDailyWeeklyReset() ->
+                alignDailyPeriod(definition, period, now, options)
+            resetTrackersAtAllowanceReset && definition.supportsAllowanceReset() ->
+                alignAllowancePeriod(definition, period, now, options, collectedQuotas)
+            else -> period
+        }
+        return evaluateResolved(definition, effectivePeriod, now, checkCancelled)
     }
 
     private fun resolveResetWindow(

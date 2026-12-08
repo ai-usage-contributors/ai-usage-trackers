@@ -110,8 +110,8 @@ The replacement uses the password from the Windows Generic Credential whose
 target is `Codex:Plugin signing`. Keep this keystore and credential for future
 signing. The certificate is self-signed; this is not Marketplace approval.
 
-The 1.4.0 signed candidate is
-`build/distributions/ai-usage-trackers-1.4.0-signed.zip`. Its signature and
+The 1.4.1 signed candidate is
+`build/distributions/ai-usage-trackers-1.4.1-signed.zip`. Its signature and
 payload comparison are recorded in the [versioned testing record](native-ui-testing.txt).
 `buildPlugin` produces the unsigned ZIP. Sign and verify each release artifact.
 

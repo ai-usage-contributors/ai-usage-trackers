@@ -402,16 +402,19 @@ provider week (section 8.2). If that instant falls inside the selected day,
 it becomes the inclusive start while the calendar end stays in place. Day
 selection, time zone and historical records are preserved. Without a usable
 boundary, the tracker keeps its normal daily total and explains the fallback
-in its period details. The saved choice is retained if the period changes.
+in its period details. While applicable and enabled, this setting takes
+precedence over **Reset current trackers with allowance**, including when the
+weekly reset is unavailable. The saved choice is retained if the period changes.
 
 Calendar and legacy repeating trackers that include their current period and
 elapsed trackers ending at `Now` normally use their own boundaries. With
 **Reset current trackers with allowance** on, they count only usage on or after
 the latest available weekly or five-hour reset for their selected account and
-`quota pool`. The plugin intersects the resolved intervals with this cutoff,
-retaining calendar, zone and day selection rules. Explicit ranges, completed
-calendar or repeating periods, elapsed trackers ending at a calendar boundary,
-and provider-aligned trackers keep their configured period semantics.
+`quota pool`, subject to the daily tracker setting above. The plugin intersects
+the resolved intervals with this cutoff, retaining calendar, zone and day
+selection rules. Explicit ranges, completed calendar or repeating periods,
+elapsed trackers ending at a calendar boundary, and provider-aligned trackers
+keep their configured period semantics.
 
 The cutoff uses supported quota observations available at evaluation time.
 The tracker recognizes a reported deadline once it passes, a new window start
@@ -1159,6 +1162,7 @@ is recorded in `agent-logs/display-label-final-validation.log`.
 
 | Plugin version | Principal change |
 | --- | --- |
+| 1.4.1 | Give weekly reset alignment precedence over general allowance resets for eligible daily trackers. |
 | 1.4.0 | Optional tracker components, horizontal ordering with collected values and a component legend, advanced layouts with custom separators, bulk weekly share selection, portable v17, single-line colored status text for mixed-DPI displays, and optional allowance resets for current trackers. |
 | 1.3.4 | Replace the remaining Hide label checkboxes with blank percentage and reset label fields for weekly and five-hour quotas. |
 | 1.3.3 | Hide five settings when they offer no meaningful choice. Blank tracker and Last request labels suppress status-bar labels. Portable v16 supports blank tracker names. |

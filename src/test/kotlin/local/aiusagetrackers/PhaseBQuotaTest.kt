@@ -177,6 +177,54 @@ class PhaseBQuotaTest {
     }
 
     @Test
+    fun dailyWeeklyResetTakesPrecedenceOverGeneralAllowanceResets() {
+        val home = temp.newFolder().toPath()
+        val file = Files.createDirectories(home.resolve("sessions")).resolve("daily-allowance.jsonl")
+        val weeklyReset = at.plusSeconds(20 * 60)
+        val fiveHourReset = at.plusSeconds(7200)
+        val zone = ZoneOffset.ofHours(1)
+        val midnight = Instant.parse("2026-11-03T23:00:00Z")
+        Files.writeString(file, listOf(
+            TestLogs.meta(),
+            quota(reset = weeklyReset),
+            TestLogs.event(10, weeklyReset.minusSeconds(1).toString()),
+            TestLogs.event(30, weeklyReset.toString()),
+            TestLogs.event(60, weeklyReset.plusSeconds(1).toString()),
+            TestLogs.event(100, fiveHourReset.toString()),
+            TestLogs.event(150, fiveHourReset.plusSeconds(1).toString()),
+        ).joinToString("\n"))
+        val tracker = TrackerDefinition(resetDailyAtWeeklyReset = true)
+        UsageDatabase(home.resolve("daily-allowance.sqlite")).use { database ->
+            CodexUsageCollector(database).collect(Discovery(setOf(home), emptySet()), fiveHourReset.plusSeconds(1))
+            val nextMidnight = midnight.plusSeconds(86400)
+            val expectations = listOf(
+                Triple(weeklyReset.minusNanos(1), midnight, 10L),
+                Triple(weeklyReset, weeklyReset, 20L),
+                Triple(weeklyReset.plusSeconds(1), weeklyReset, 50L),
+                Triple(fiveHourReset.minusNanos(1), weeklyReset, 50L),
+                Triple(fiveHourReset, weeklyReset, 90L),
+                Triple(fiveHourReset.plusSeconds(1), weeklyReset, 140L),
+                Triple(nextMidnight, nextMidnight, 0L),
+            )
+            for ((now, expectedStart, expectedTotal) in expectations) {
+                val result = database.evaluate(tracker, now, zone, resetTrackersAtAllowanceReset = true)
+                assertEquals(expectedStart, result.period.intervals.single().start, "Period start at $now")
+                assertEquals(expectedTotal, result.total, "Total at $now")
+            }
+            val generalOnly = database.evaluate(tracker.copy(resetDailyAtWeeklyReset = false), fiveHourReset, zone,
+                resetTrackersAtAllowanceReset = true)
+            assertEquals(fiveHourReset, generalOnly.period.intervals.single().start)
+            assertEquals(40L, generalOnly.total)
+
+            val missingWeekly = AnalyticsDisplayOptions(quotaScope = "missing")
+            val fallback = database.evaluate(tracker, fiveHourReset, zone, missingWeekly, resetTrackersAtAllowanceReset = true)
+            assertEquals(midnight, fallback.period.intervals.single().start)
+            assertEquals(100L, fallback.total)
+            assertTrue(fallback.issues.any { "no weekly reset" in it })
+        }
+    }
+
+    @Test
     fun currentTrackersRestartAtTheLatestSupportedScheduledAllowanceReset() {
         val home = temp.newFolder().toPath()
         val file = Files.createDirectories(home.resolve("sessions")).resolve("allowance.jsonl")

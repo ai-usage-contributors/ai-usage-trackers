@@ -64,7 +64,8 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
     private val allowanceReset = JCheckBox("Reset current trackers with allowance").apply {
         SettingsHelp.attach(
             this,
-            "Restart current calendar, repeating and rolling trackers at the latest weekly or five-hour allowance reset for their account and quota pool. Applies to scheduled resets and manual resets detected from quota readings."
+            "Restart current calendar, repeating and rolling trackers at the latest weekly or five-hour allowance reset for their account and quota pool. " +
+                "Applies to scheduled resets and manual resets detected from quota readings. A daily tracker with weekly reset alignment uses its own reset rule."
         )
         addActionListener { schedulePreview() }
     }
@@ -259,7 +260,7 @@ class TrackerSettingsPanel(private val recordedWidths: RibbonWidthStatistics = R
             "Weekly reset alignment",
             resetDailyAtWeeklyReset,
             "For one current calendar day, start counting again at the selected account's weekly quota reset. " +
-                "If no weekly reset is available, use the usual daily boundary."
+                "This takes precedence over Reset current trackers with allowance. If no weekly reset is available, use the usual daily boundary."
         )
         row(
             "Amount",

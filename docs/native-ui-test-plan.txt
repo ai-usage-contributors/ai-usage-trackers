@@ -1,8 +1,8 @@
 NATIVE UI ACCEPTANCE PLAN
-CURRENT RELEASE ACCEPTANCE — 1.4.0
+CURRENT RELEASE ACCEPTANCE — 1.4.1
 
 Verify the candidate ZIP against the acceptance record. Repeat prior applicable
-scenarios on the 1.4.0 candidate and supported IDE targets.
+scenarios on the 1.4.1 candidate and supported IDE targets.
 
 N23 - Allowance reset for current trackers. With a one-hour calendar tracker,
 a rolling tracker and a historical range, confirm the normal counts with the
@@ -11,6 +11,11 @@ resets and a manual reset reflected in a fresh quota reading. Verify current
 totals clear and count subsequent usage, with coloring off and on. Verify the
 historical range and a tracker bound to another pool keep their own totals.
 Check the label and checkbox descriptions, preview, restart, and disabling.
+Add a one-day calendar tracker with weekly reset alignment enabled. With both
+settings on, verify in the widget and preview that the daily total restarts
+at the weekly reset, retains earlier usage across the later five-hour reset,
+and restarts at local midnight. Remove the selected weekly reading and check
+that the normal daily boundary applies while five-hour readings remain available.
 
 N22 - Mixed-DPI status widget. On Windows, use a 150% display and a display
 with a different scale. Start IntelliJ on each display, then move the same

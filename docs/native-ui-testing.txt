@@ -1,5 +1,36 @@
 NATIVE UI TESTING RECORD - GIVEN / WHEN / THEN
-Maintained: 2026-12-03 | Current candidate: 1.4.0
+Maintained: 2026-12-08 | Current candidate: 1.4.1
+
+1.4.1 CANDIDATE — DAILY WEEKLY RESET PRECEDENCE (N23)
+
+Given a one-day calendar tracker with weekly reset alignment and the General
+allowance reset setting both enabled, when the weekly quota resets, then
+the daily total counts usage from that instant. When the five-hour quota
+resets later, the daily total retains earlier usage. At local midnight or
+when the weekly boundary is unavailable, the normal daily boundary applies.
+
+Status: PENDING. Native execution of N23 and the remaining applicable native
+scenarios on the 1.4.1 candidate is pending.
+
+1.4.1 SIGNED CANDIDATE — RELEASE PACKAGE (2026-12-08)
+
+Source: working tree based on 9f02ff4 with the daily weekly reset precedence fix
+and the 1.4.1 version and release notes.
+Unsigned ai-usage-trackers-1.4.1.zip SHA256:
+9EEBC8BD0191DAB962A452730474FFD8FA9225DFC9FABB9195873EDBDA1B8E82
+Signed ai-usage-trackers-1.4.1-signed.zip SHA256:
+86711C4E5F8972B0D991D9A326542C84E91F6A8A1AF4940077B0973E3CD591C9
+Release certificate SHA256:
+88D9C478B7F5A1508AFF1D3CB340AB2C5DE4DF878C77A2C6D4C647DCDF632263
+
+ZIP Signer 0.1.45 verified the signature against the existing release
+certificate. All five ZIP entries match the unsigned archive byte for byte.
+The packaged plugin descriptor identifies 1.4.1 and includes the patch notes.
+All 309 Gradle tests passed. Packaging and plugin configuration checks passed.
+Plugin Verifier 1.411 reported Compatible with IntelliJ IDEA 2026.3
+(IU-263.7307.200). The version-only Gradle script edit is outside the configured
+IDE inspection roots. IntelliJ inspected the changed Kotlin source and plugin
+descriptor, and local SonarQube reported zero findings.
 
 1.4.0 CANDIDATE — ALLOWANCE RESET FOR CURRENT TRACKERS (N23)
 

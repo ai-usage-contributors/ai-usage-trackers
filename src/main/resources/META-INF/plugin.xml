@@ -22,6 +22,8 @@
         · <a href="https://github.com/ai-usage-contributors/ai-usage-trackers/blob/master/PRIVACY.md">Privacy Policy</a></p>
     ]]></description>
     <change-notes><![CDATA[
+        <p><strong>1.4.1</strong></p>
+        <p>Daily trackers with weekly reset alignment keep their usage totals across five-hour quota resets.</p>
         <p><strong>1.4.0</strong></p>
         <p>Choose each tracker’s status-bar components and drag their collected values into display order. Leave Label text empty to disable the label. Advanced tracker layouts support custom separators. One checkbox selects weekly usage percentages in bulk.</p>
         <p>Enable <strong>Reset current trackers with allowance</strong> in General to restart current tracker totals at a supported weekly or five-hour reset.</p>
