@@ -159,7 +159,7 @@ class DisplayPresentationTest {
     @Test
     fun problemFilesFollowExistingSummaryAndRespectDateFormat() {
         val collection = CollectionSnapshot(lastCompleted = now, issues = setOf("Existing summary"), sourceProblems = listOf(
-            SourceProblem("rollout-2026-10-23-test.jsonl", java.time.LocalDate.parse("2026-10-23"), setOf("Malformed or incomplete log records; retried on refresh")),
+            SourceProblem("rollout-2026-10-23-test.jsonl", java.time.LocalDate.parse("2026-10-23"), setOf("Malformed or incomplete log records")),
             SourceProblem("unknown\nname.jsonl", null, setOf("Session identity missing; ambiguous copy excluded"))
         ))
         val info = UsageInfoText.describe(snapshot(TrackerDefinition()).copy(collection = collection), DisplayPreferences("dd/MM/yyyy"), zone)

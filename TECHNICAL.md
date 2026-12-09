@@ -350,9 +350,8 @@ conflicting rewrites, changed source identity, and recognized forks cannot erase
 or replace accepted events. Missing-identity histories with ambiguous overlap
 remain provisional; remembering a rejected file does not prove its identity.
 
-Removed files or configured homes never delete imported history. Clean Codex
-sources are skipped only when metadata, parser version, identity, and stored
-issues permit it. Unclean sources are retried. Parser-version changes can revisit
+Removed files or configured homes never delete imported history. Codex sources with accepted identities and unchanged metadata and parser version
+reuse their imported history, including any warnings. Changed files are retried. Parser-version changes can revisit
 retained logs, but cannot backfill deleted ones.
 
 Other adapters deduplicate stable message/step identities. A compatible revision

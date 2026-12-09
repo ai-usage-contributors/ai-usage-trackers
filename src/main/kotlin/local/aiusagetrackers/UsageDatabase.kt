@@ -233,7 +233,7 @@ class UsageDatabase private constructor(readOnly: Boolean, private val connectio
     }
 
     fun unchanged(file: Path, attrs: BasicFileAttributes): Boolean = connection.prepareStatement(
-        "SELECT 1 FROM sources s JOIN sessions h ON h.key=s.session_key WHERE path=? AND size=? AND modified=? AND s.issues='[]' AND h.issues='[]' AND parser_version=? AND identity_accepted=1"
+        "SELECT 1 FROM sources s JOIN sessions h ON h.key=s.session_key WHERE path=? AND size=? AND modified=? AND parser_version=? AND identity_accepted=1"
     ).use { query ->
         query.setString(1, file.toString()); query.setLong(2, attrs.size()); query.setString(
         3,

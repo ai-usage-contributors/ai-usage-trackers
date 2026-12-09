@@ -99,13 +99,15 @@ class UsageDatabaseTest {
             val source = log(first + "\n" + next.take(40))
             TestLogs.import(database, source)
             assertEquals(100, total(database)); assertTrue(database.collection().issues.isNotEmpty())
-            assertFalse(
+            assertTrue(
                 database.unchanged(
                     source.toRealPath(),
                     Files.readAttributes(source, BasicFileAttributes::class.java)
                 )
             )
-            Files.writeString(source, first + "\n" + next); TestLogs.import(database, source)
+            Files.writeString(source, first + "\n" + next)
+            assertFalse(database.unchanged(source.toRealPath(), Files.readAttributes(source, BasicFileAttributes::class.java)))
+            TestLogs.import(database, source)
             assertEquals(150, total(database)); assertTrue(database.collection().issues.isEmpty())
             assertFailsWith<IllegalStateException> { CodexSessionParser().stream(source) { error("Callback failure") } }
         }
