@@ -219,3 +219,5 @@ See [Third-party notices](THIRD_PARTY_NOTICES.txt) for acknowledgements and lice
 
 Report problems or request features in the
 [GitHub issue tracker](https://github.com/ai-usage-contributors/ai-usage-trackers/issues).
+
+See the [GitHub wiki](https://github.com/ai-usage-contributors/ai-usage-trackers/wiki) for setup and troubleshooting.
