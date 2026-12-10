@@ -114,6 +114,76 @@ class UsageDatabaseTest {
     }
 
     @Test
+    fun sameSizeSameMtimeRepairRecoversUsageAfterCachedRefreshes() {
+        val db = path()
+        val valid = TestLogs.event(100)
+        val file = log(TestLogs.meta() + "\n" + "!" + valid.drop(1)).toRealPath()
+        val attrs = Files.readAttributes(file, BasicFileAttributes::class.java)
+        fun open(time: Instant) = UsageDatabase(db, clock = java.time.Clock.fixed(time, utc))
+        open(now).use { database ->
+            TestLogs.import(database, file)
+            assertTrue(database.collection().issues.isNotEmpty())
+            repeat(3) { assertTrue(database.unchanged(file, attrs)) }
+        }
+        Files.writeString(file, TestLogs.meta() + "\n" + valid)
+        Files.setLastModifiedTime(file, attrs.lastModifiedTime())
+        val repaired = Files.readAttributes(file, BasicFileAttributes::class.java)
+        assertEquals(attrs.size(), repaired.size())
+        assertEquals(attrs.lastModifiedTime(), repaired.lastModifiedTime())
+        open(now.plusSeconds(86400)).use { database ->
+            assertFalse(database.unchanged(file, repaired))
+            TestLogs.import(database, file)
+            assertEquals(100, total(database))
+            assertTrue(database.collection().issues.isEmpty())
+            assertTrue(database.unchanged(file, repaired))
+        }
+    }
+
+    @Test
+    fun providerWithoutChangeTimeRetriesWarningOncePerDailyWindow() {
+        val archive = temp.root.toPath().resolve("logs.zip")
+        val db = path()
+        java.nio.file.FileSystems.newFileSystem(archive, mapOf("create" to "true")).use { fs ->
+            val file = fs.getPath("/session.jsonl")
+            Files.writeString(file, TestLogs.meta() + "\n{broken")
+            val attrs = Files.readAttributes(file, BasicFileAttributes::class.java)
+            UsageDatabase(db, clock = java.time.Clock.fixed(now, utc)).use { database ->
+                TestLogs.import(database, file)
+                assertTrue(database.unchanged(file, attrs))
+            }
+            UsageDatabase(db, clock = java.time.Clock.fixed(now.plusSeconds(86400), utc)).use { database ->
+                assertFalse(database.unchanged(file, attrs))
+                TestLogs.import(database, file)
+                repeat(3) { assertTrue(database.unchanged(file, attrs)) }
+            }
+        }
+    }
+
+    @Test
+    fun storedLegacyWarningsAreNormalizedWithoutReimport() {
+        val db = path()
+        val file = log(TestLogs.meta() + "\n{broken")
+        val legacy = "Malformed or incomplete log records; retried on refresh"
+        val current = "Malformed or incomplete log records"
+        UsageDatabase(db).use { database ->
+            TestLogs.import(database, file)
+            database.acknowledgeIssues("integrity", setOf(legacy))
+        }
+        JDBC().connect("jdbc:sqlite:$db", Properties()).use { connection ->
+            for (table in listOf("sessions", "sources")) {
+                connection.prepareStatement("UPDATE $table SET issues=?").use {
+                    it.setString(1, "[\"$legacy\"]")
+                    it.executeUpdate()
+                }
+            }
+        }
+        UsageDatabase(db, readOnly = true).use { reader ->
+            assertEquals(setOf(current), reader.collection().sourceProblems.single().issues)
+            assertEquals(setOf(current), reader.acknowledgedIssues("integrity"))
+        }
+    }
+
+    @Test
     fun cancellationRollsBackEventsAndSourceFingerprint() {
         val path = path()
         val source = log(TestLogs.meta() + "\n" + (1..300).joinToString("\n") { TestLogs.event(it.toLong()) })
