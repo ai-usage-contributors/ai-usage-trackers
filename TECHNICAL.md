@@ -225,8 +225,8 @@ are unchanged. Facts and its file cursor commit together; a malformed, oversized
 conflicting, or changing import retains previous history and reports an issue.
 
 Limits are implemented differently: Codex bounds each line to **4,194,304 Java
-characters**, skips oversized/malformed records with diagnostics, and retries
-unclean sources. Other adapters bound records to **1,048,576 Java characters**,
+characters**, skips oversized/malformed records with diagnostics, and rechecks warning-bearing files according to the
+database rules in section 6. Other adapters bound records to **1,048,576 Java characters**,
 failing the file import on invalid input. They stream files without a whole-file
 size cutoff, staging request revisions on disk and committing only the completed,
 unchanged source snapshot. Character bounds are not UTF-8 byte bounds.
@@ -350,9 +350,11 @@ conflicting rewrites, changed source identity, and recognized forks cannot erase
 or replace accepted events. Missing-identity histories with ambiguous overlap
 remain provisional; remembering a rejected file does not prove its identity.
 
-Removed files or configured homes never delete imported history. Clean Codex
-sources are skipped only when metadata, parser version, identity, and stored
-issues permit it. Unclean sources are retried. Parser-version changes can revisit
+Removed files or configured homes never delete imported history. Codex sources with accepted identities and unchanged metadata and parser version
+reuse their imported history. For a source with warnings, a changed Unix inode change
+time also triggers a retry. Without that attribute, the collector rechecks the
+source on the first refresh in a new daily window, staggered by path. Existing
+warning-bearing sources without a stored check stamp are rechecked once. Parser-version changes can revisit
 retained logs, but cannot backfill deleted ones.
 
 Other adapters deduplicate stable message/step identities. A compatible revision

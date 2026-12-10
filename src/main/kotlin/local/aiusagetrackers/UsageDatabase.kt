@@ -11,15 +11,17 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.sql.Connection
 import java.sql.DriverManager
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.*
 
 /** Each instance has one owner coroutine; readers use a separate connection from the importer. */
-class UsageDatabase private constructor(readOnly: Boolean, private val connection: Connection) :
+class UsageDatabase private constructor(readOnly: Boolean, private val connection: Connection, private val clock: Clock) :
     AutoCloseable by connection {
-    constructor(path: Path, readOnly: Boolean = false) : this(readOnly, openConnection(path, readOnly))
+    constructor(path: Path, readOnly: Boolean = false, clock: Clock = Clock.systemUTC()) :
+        this(readOnly, openConnection(path, readOnly), clock)
 
     private val gson = Gson()
     private val resolver = UsagePeriodResolver()
@@ -233,19 +235,38 @@ class UsageDatabase private constructor(readOnly: Boolean, private val connectio
     }
 
     fun unchanged(file: Path, attrs: BasicFileAttributes): Boolean = connection.prepareStatement(
-        "SELECT 1 FROM sources s JOIN sessions h ON h.key=s.session_key WHERE path=? AND size=? AND modified=? AND s.issues='[]' AND h.issues='[]' AND parser_version=? AND identity_accepted=1"
+        "SELECT issues FROM sources WHERE path=? AND size=? AND modified=? AND parser_version=? AND identity_accepted=1"
     ).use { query ->
-        query.setString(1, file.toString()); query.setLong(2, attrs.size()); query.setString(
-        3,
-        attrs.lastModifiedTime().toString()
-    ); query.setInt(4, PARSER_VERSION)
-        query.executeQuery().use { it.next() }
+        query.setString(1, file.toString())
+        query.setLong(2, attrs.size())
+        query.setString(3, attrs.lastModifiedTime().toString())
+        query.setInt(4, PARSER_VERSION)
+        query.executeQuery().use { row ->
+            row.next() && (row.getString(1) == "[]" || meta("warning_check:$file") == warningCheck(file))
+        }
+    }
+
+    private fun warningCheck(file: Path): String {
+        if ("unix" in file.fileSystem.supportedFileAttributeViews()) {
+            val changed = try {
+                Files.getAttribute(file, "unix:ctime")
+            } catch (_: java.io.IOException) {
+                null
+            } catch (_: UnsupportedOperationException) {
+                null
+            }
+            if (changed != null) return "ctime:$changed"
+        }
+        // Some providers expose no change time. Spread integrity retries over the day.
+        val offset = Math.floorMod(file.toString().hashCode(), 86400)
+        return "day:" + Math.floorDiv(clock.instant().epochSecond + offset, 86400L)
     }
 
     fun importFile(file: Path, attrs: BasicFileAttributes, checkCancelled: () -> Unit = {}) {
         transaction {
             connection.createStatement().use { it.executeUpdate("DELETE FROM staged WHERE seq>=0") }
             analytics.clear()
+            val warningStamp = warningCheck(file)
             val (summary, count) = stageCodexFile(file, checkCancelled)
             checkCancelled()
             val after = Files.readAttributes(file, BasicFileAttributes::class.java)
@@ -305,6 +326,7 @@ class UsageDatabase private constructor(readOnly: Boolean, private val connectio
                     PARSER_VERSION
                 ); it.setInt(8, if (ambiguous) 0 else 1); it.executeUpdate()
                 }
+            if (issues.isNotEmpty()) setMeta("warning_check:$file", warningStamp)
             checkCancelled()
         }
     }
@@ -661,7 +683,12 @@ class UsageDatabase private constructor(readOnly: Boolean, private val connectio
     }
 
     private fun decodeIssues(text: String): Set<String> =
-        JsonParser.parseString(text).asJsonArray.map { it.asString }.toSet()
+        JsonParser.parseString(text).asJsonArray.map {
+            when (val message = it.asString) {
+                "Malformed or incomplete log records; retried on refresh" -> "Malformed or incomplete log records"
+                else -> message
+            }
+        }.toSet()
 
     private fun meta(key: String): String? = stringQuery("SELECT value FROM meta WHERE key=?", key)
     private fun setMeta(key: String, value: String) =

@@ -80,7 +80,7 @@ class CodexSessionParser {
         return try {
             JsonParser.parseString(line).asJsonObject
         } catch (_: RuntimeException) {
-            issues += "Malformed or incomplete log records; retried on refresh"
+            issues += "Malformed or incomplete log records"
             null
         }
     }
@@ -125,7 +125,7 @@ class CodexSessionParser {
                 if (latest == null || time > latest) latest = time
                 if (amount > 0) Increment(time, amount) else null
             } catch (_: RuntimeException) {
-                issues += "Malformed or incomplete log records; retried on refresh"
+                issues += "Malformed or incomplete log records"
                 // A later cumulative record still establishes usage since the last valid baseline.
                 null
             }
