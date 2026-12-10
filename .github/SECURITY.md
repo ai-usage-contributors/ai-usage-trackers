@@ -1,5 +1,11 @@
 # Security policy
 
+## Supported versions
+
+Only the latest published version of AI Usage Trackers will receive security fixes.
+
+## Reporting a vulnerability
+
 Use GitHub's [private vulnerability report form](https://github.com/ai-usage-contributors/ai-usage-trackers/security/advisories/new).
 If you cannot use the form, email **ai.usage.contributors@gmail.com**,
 the project's published maintainer address. Use the subject “AI Usage Trackers
